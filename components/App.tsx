@@ -5,7 +5,7 @@ import type { Koota } from '@/lib/astro/match';
 import { MASAS, NAKSHATRAS, RITUS, SAMVATSARAS, SIGNS, VARAS, YOGAS } from '@/lib/astro/constants';
 import type { Profile } from '@/lib/types';
 import ChartView from './ChartView';
-import { DEFAULT_PREFS, api, birthDay, birthTime, clock, dayClock, today } from './lib';
+import { DEFAULT_PREFS, api, managed, saveFile, birthDay, birthTime, clock, dayClock, today } from './lib';
 import type { Prefs } from './lib';
 
 type Place = { name: string; lat: number; lon: number; tz: string };
@@ -18,14 +18,14 @@ export default function App() {
   const check = useCallback(() => { setGate('wait'); api<{ signedIn: boolean; ready: boolean }>('session').then(s => setGate(!s.ready ? 'setup' : s.signedIn ? 'in' : 'login'), () => setGate('down')); }, []);
   useEffect(() => {
     setPrefs(read('jataka-prefs', DEFAULT_PREFS));
-    const hash = () => { setRoute(location.hash.replace(/^#\/?/, '').split('/').filter(Boolean)); window.scrollTo(0, 0); };
+    const hash = () => { setRoute((location.hash.match(/^#([a-z]+)(?:-([0-9a-f-]{36}))?(?:-(\d))?$/) ?? []).slice(1)); window.scrollTo(0, 0); };
     const out = () => { setGate('login'); setCharts(null); };
     hash(); check(); addEventListener('hashchange', hash); addEventListener('signed-out', out);
     return () => { removeEventListener('hashchange', hash); removeEventListener('signed-out', out); };
   }, [check]);
   const load = useCallback(() => { setErr(''); api<Profile[]>('charts').then(setCharts, e => setErr(e.message)); }, []);
   useEffect(() => { if (gate === 'in') load(); }, [gate, load]);
-  const go = (h: string) => { location.hash = '#/' + h; };
+  const go = (h: string) => { location.hash = h || 'charts'; };
   const save = async (p: Partial<Profile>) => { const s = await api<Profile>('charts', p); setCharts(c => [...(c ?? []).filter(x => x.id !== s.id), s].sort((a, b) => a.name.localeCompare(b.name))); return s; };
 
   if (gate === 'wait') return <main className="gate"><p className="quiet">Opening…</p></main>;
@@ -34,18 +34,18 @@ export default function App() {
 
   const [page, id, tab] = route, current = charts?.find(c => c.id === id);
   return <div className="shell">
-    <header className="bar"><a className="brand" href="#/">Jataka</a>
-      <nav aria-label="Main">{[['', 'Charts'], ['match', 'Match'], ['day', 'Panchanga'], ['settings', 'Settings']].map(([h, t]) => <a key={h} href={'#/' + h} aria-current={(page ?? '') === h || (h === '' && ['c', 'new', 'edit'].includes(page)) ? 'page' : undefined}>{t}</a>)}</nav></header>
+    <header className="bar"><a className="brand" href="#charts">Jataka</a>
+      <nav aria-label="Main">{[['charts', 'Charts'], ['match', 'Match'], ['day', 'Panchanga'], ['options', 'Settings']].map(([h, t]) => <a key={h} href={'#' + h} aria-current={(page ?? 'charts') === h || (h === 'charts' && ['c', 'new', 'edit'].includes(page)) ? 'page' : undefined}>{t}</a>)}</nav></header>
     <main>
       {err && <p className="error" role="alert">{err} <button className="link" onClick={load}>Try again</button></p>}
       {!charts ? !err && <p className="quiet">Loading your charts…</p>
-        : page === 'new' ? <Editor onSave={async p => { const s = await save(p); go('c/' + s.id); }} onCancel={() => go('')} />
-        : page === 'edit' && current ? <Editor key={id} p={current} onSave={async p => { await save(p); go('c/' + id); }} onCancel={() => go('c/' + id)} onDelete={async () => { await api('charts?id=' + id, undefined, 'DELETE'); setCharts(charts.filter(c => c.id !== id)); go(''); }} />
-        : page === 'c' && current ? <ChartView key={id} p={current} prefs={prefs} tab={Number(tab) || 0} go={t => go(`c/${id}/${t}`)} onEdit={() => go('edit/' + id)} onSave={async p => { await save(p); }} />
+        : page === 'new' ? <Editor onSave={async p => { const s = await save(p); go('c-' + s.id); }} onCancel={() => go('')} />
+        : page === 'edit' && current ? <Editor key={id} p={current} onSave={async p => { await save(p); go('c-' + id); }} onCancel={() => go('c-' + id)} onDelete={async () => { await api('charts?id=' + id, undefined, 'DELETE'); setCharts(charts.filter(c => c.id !== id)); go(''); }} />
+        : page === 'c' && current ? <ChartView key={id} p={current} prefs={prefs} tab={Number(tab) || 0} go={t => go(`c-${id}-${t}`)} onEdit={() => go('edit-' + id)} onSave={async p => { await save(p); }} />
         : page === 'match' ? <Match charts={charts} prefs={prefs} />
         : page === 'day' ? <DayView prefs={prefs} />
-        : page === 'settings' ? <Settings prefs={prefs} set={p => { setPrefs(p); write('jataka-prefs', p); }} charts={charts} reload={load} out={async () => { await api('logout', {}); setCharts(null); setGate('login'); }} />
-        : page === 'c' || page === 'edit' ? <p>This chart no longer exists. <a href="#/">See all charts</a></p>
+        : page === 'options' ? <Settings prefs={prefs} set={p => { setPrefs(p); write('jataka-prefs', p); }} charts={charts} reload={load} out={async () => { await api('logout', {}); setCharts(null); setGate('login'); }} />
+        : page === 'c' || page === 'edit' ? <p>This chart no longer exists. <a href="#charts">See all charts</a></p>
         : <List charts={charts} />}
     </main></div>;
 }
@@ -76,11 +76,11 @@ function List({ charts }: { charts: Profile[] }) {
   const [q, setQ] = useState(''), [group, setGroup] = useState('');
   const groups = [...new Set(charts.map(c => c.group).filter(Boolean))].sort();
   const shown = charts.filter(c => (!group || c.group === group) && (c.name + ' ' + c.place + ' ' + c.group + ' ' + (c.summary ? NAKSHATRAS[c.summary.nak] + ' ' + SIGNS[c.summary.moon] : '')).toLowerCase().includes(q.trim().toLowerCase()));
-  if (!charts.length) return <div className="empty"><h1>No charts yet</h1><p>Add your own birth details first. You need the date, the exact time and the place of birth.</p><a className="button primary" href="#/new">Add a chart</a></div>;
-  return <><header className="page-head"><h1>Charts</h1><a className="button primary" href="#/new">Add a chart</a></header>
+  if (!charts.length) return <div className="empty"><h1>No charts yet</h1><p>Add your own birth details first. You need the date, the exact time and the place of birth.</p><a className="button primary" href="#new">Add a chart</a></div>;
+  return <><header className="page-head"><h1>Charts</h1><a className="button primary" href="#new">Add a chart</a></header>
     <div className="row filters"><input type="search" aria-label="Search charts" placeholder="Search name, place, nakshatra" value={q} onChange={e => setQ(e.target.value)} />
       {groups.length > 0 && <select aria-label="Group" value={group} onChange={e => setGroup(e.target.value)}><option value="">All groups</option>{groups.map(g => <option key={g}>{g}</option>)}</select>}</div>
-    <ul className="ledger">{shown.map(c => <li key={c.id}><a href={'#/c/' + c.id}><span className="l-name">{c.name}{c.group && <small>{c.group}</small>}</span>
+    <ul className="ledger">{shown.map(c => <li key={c.id}><a href={'#c-' + c.id}><span className="l-name">{c.name}{c.group && <small>{c.group}</small>}</span>
       <span>{c.summary && <>{NAKSHATRAS[c.summary.nak]} {c.summary.pada}<small>{SIGNS[c.summary.moon]} rashi, {SIGNS[c.summary.lagna]} lagna</small></>}</span><span>{birthDay(c.date)}, {birthTime(c.time)}<small>{c.place}</small></span></a></li>)}</ul>
     {!shown.length && <p className="quiet">No chart matches that search.</p>}</>;
 }
@@ -160,7 +160,7 @@ function DayView({ prefs }: { prefs: Prefs }) {
 
 function Settings({ prefs, set, charts, reload, out }: { prefs: Prefs; set: (p: Prefs) => void; charts: Profile[]; reload: () => void; out: () => void }) {
   const [msg, setMsg] = useState('');
-  const backup = () => { const u = URL.createObjectURL(new Blob([JSON.stringify({ app: 'jataka', saved: new Date().toISOString(), charts }, null, 1)], { type: 'application/json' })); const a = document.createElement('a'); a.href = u; a.download = `jataka-backup-${today()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(u), 1000); setMsg('Backup downloaded. The file is not encrypted, so keep it somewhere private.'); };
+  const backup = async () => { try { await saveFile(`jataka-backup-${today()}.json`, JSON.stringify({ app: 'jataka', saved: new Date().toISOString(), charts }, null, 1)); setMsg('Backup saved. The file is not encrypted, so keep it somewhere private.'); } catch { setMsg('The backup was not saved.'); } };
   const restore = async (f?: File) => { if (!f) return; setMsg('Restoring…'); try { const j = JSON.parse(await f.text()); const r = await api<{ restored: number }>('restore', { charts: j.charts }); setMsg(`${r.restored} charts restored`); reload(); } catch (e) { setMsg(e instanceof SyntaxError ? 'That is not a backup file from this app.' : (e as Error).message); } };
   return <><header className="page-head"><h1>Settings</h1></header>
     <div className="editor">
@@ -169,5 +169,5 @@ function Settings({ prefs, set, charts, reload, out }: { prefs: Prefs; set: (p: 
       <label className="field">Rahu and Ketu<select value={prefs.node} onChange={e => set({ ...prefs, node: e.target.value as Prefs['node'] })}><option value="mean">Mean nodes</option><option value="true">True nodes</option></select></label></div>
     <h2>Backup</h2><p>Download every chart as one file now and then. You can restore it here at any time; charts with the same identity are replaced.</p>
     <div className="row"><button onClick={backup} disabled={!charts.length}>Download backup</button><label className="button">Restore from backup<input type="file" accept="application/json,.json" className="sr" onChange={e => { restore(e.target.files?.[0]); e.target.value = ''; }} /></label></div><p role="status" className="quiet">{msg}</p>
-    <h2>This device</h2><button onClick={out}>Sign out</button></>;
+    {!managed && <><h2>This device</h2><button onClick={out}>Sign out</button></>}</>;
 }

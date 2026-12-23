@@ -1,7 +1,7 @@
 /* Tulsi green, kumkuma, turmeric: temple offerings on a cool leaf ground. */
-:root { color-scheme: light dark; --ground: #eef4f0; --sheet: #fbfdfb; --ink: #12332b; --soft: #4d6a61; --line: #b9cdc3; --hair: #d5e2da; --kumkum: #b5134a; --turmeric: #f0b429; --turmeric-wash: #fdeec4; --good: #17694a; --bad: #a8323a; --field: #fff; --on: #fff;
+:root { color-scheme: light dark; --ground: light-dark(#eef4f0, #0d211c); --sheet: light-dark(#fbfdfb, #132c25); --ink: light-dark(#12332b, #e4efe9); --soft: light-dark(#4d6a61, #a0bab0); --line: light-dark(#b9cdc3, #3b5a50); --hair: light-dark(#d5e2da, #274239); --kumkum: light-dark(#b5134a, #ff7b9c); --turmeric: #f0b429; --turmeric-wash: light-dark(#fdeec4, #4a3b12); --good: light-dark(#17694a, #7fd3ac); --bad: light-dark(#a8323a, #ff9c97); --field: light-dark(#fff, #0f2620); --on: light-dark(#fff, #2b0713);
   --display: 'Tiro Devanagari Sanskrit', Georgia, serif; --text: 'Mukta', system-ui, sans-serif; }
-@media (prefers-color-scheme: dark) { :root { --ground: #0d211c; --sheet: #132c25; --ink: #e4efe9; --soft: #a0bab0; --line: #3b5a50; --hair: #274239; --kumkum: #ff7b9c; --turmeric: #f0b429; --turmeric-wash: #4a3b12; --good: #7fd3ac; --bad: #ff9c97; --field: #0f2620; --on: #2b0713; } }
+:root[data-theme=light] { color-scheme: light; } :root[data-theme=dark] { color-scheme: dark; }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
 body { margin: 0; background: var(--ground); color: var(--ink); font: 400 1.0625rem/1.5 var(--text); }

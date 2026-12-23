@@ -1,14 +1,7 @@
 'use client';
 import { jdToMs } from '@/lib/astro/dashas';
 
-export async function api<T>(path: string, body?: unknown, method = body === undefined ? 'GET' : 'POST'): Promise<T> {
-  const r = await fetch('/api/' + path, { method, headers: body === undefined ? undefined : { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) })
-    .catch(() => { throw new Error('No connection. Check your internet and try again.'); });
-  const data = await r.json().catch(() => ({ error: 'Something failed on the server. Try again.' }));
-  if (r.status === 401 && path !== 'login') window.dispatchEvent(new Event('signed-out'));
-  if (!r.ok) throw new Error(data.error ?? 'Something failed. Try again.');
-  return data as T;
-}
+export { api, managed, saveFile } from './backend';
 export type Prefs = { style: 'south' | 'north'; ayanamsa: 'lahiri' | 'pushya' | 'kp' | 'raman'; node: 'mean' | 'true' };
 export const DEFAULT_PREFS: Prefs = { style: 'south', ayanamsa: 'lahiri', node: 'mean' };
 

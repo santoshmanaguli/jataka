@@ -27,6 +27,18 @@ npm test
 
 Without a connected store, development data goes to an encrypted file in `.data/`.
 
+## Deploy to Vercel
+
+1. Create a private GitHub repository called `jataka` and push this folder to it.
+2. In Vercel: Add New, Project, import `jataka`. Before pressing Deploy, add two environment variables: `APP_SECRET` (run `openssl rand -base64 48`) and `SETUP_CODE` (any long random text). Keep a copy of `APP_SECRET`.
+3. In the project's Storage tab, create a **private** Blob store in Mumbai and connect it, or create a Neon Postgres database and connect that instead. Redeploy.
+4. Open the site, enter the setup code and choose your passphrase.
+5. To check it, open `/api/health`: it reports whether calculations and storage work.
+
+## The Claude artifact copy
+
+`node artifact/build.mjs` builds the same app into `artifact/dist` to run as a private Claude artifact. There, calculations run in the browser and charts are kept in the artifact's database. Backups move freely between the two.
+
 ## Move to Postgres
 
 1. In the app: Settings, Download backup.
@@ -48,4 +60,4 @@ Change `SETUP_CODE` in Vercel, redeploy, and choose "Set up with a new code" on 
 ## Licence
 
 AGPL-3.0-or-later, as Swiss Ephemeris requires. If you let other people use a hosted copy, you must offer them its source.
-Place search uses Open-Meteo geocoding (GeoNames data, CC BY 4.0).
+Place data: GeoNames, CC BY 4.0 (through Open-Meteo on the server, bundled in `artifact/places.json`).
