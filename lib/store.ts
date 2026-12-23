@@ -1,7 +1,7 @@
 import { BlobPreconditionFailedError, del, get, put } from '@vercel/blob';
 import pg from 'pg';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { open, seal, sha } from './crypto.ts';
+import { canSign, databaseUrl, open, seal, sha } from './crypto.ts';
 import type { Auth, Profile } from './types.ts';
 
 export const MAX_CHARTS = 1000;
@@ -68,10 +68,10 @@ function vaultAccount(doc: Doc): Account {
   };
 }
 
-// ---- Postgres (Neon, Supabase, RDS…): used when DATABASE_URL is set ----
+// ---- Postgres (Neon, Supabase, RDS…): used when a database address is set ----
 let pool: pg.Pool | null = null, ready: Promise<unknown> | null = null;
 async function q(sql: string, args: unknown[] = []) {
-  pool ??= new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 3 });
+  pool ??= new pg.Pool({ connectionString: databaseUrl(), max: 3 });
   ready ??= pool.query(`create table if not exists people (id text primary key, salt text not null, hash text not null, created timestamptz not null default now());
     create table if not exists charts (person text not null references people(id) on delete cascade, id uuid not null, data text not null, updated timestamptz not null default now(), primary key (person, id));`);
   try { await ready; } catch (e) { ready = null; throw e; }
@@ -89,9 +89,9 @@ const pgAccount = (person: string): Account => ({
   destroy: async () => { await q('delete from people where id=$1', [person]); },
 });
 
-const kind = () => process.env.DATABASE_URL ? 'postgres' : process.env.BLOB_READ_WRITE_TOKEN || process.env.BLOB_STORE_ID ? 'vercel-blob' : process.env.VERCEL ? null : 'file';
+const kind = () => databaseUrl() ? 'postgres' : process.env.BLOB_READ_WRITE_TOKEN || process.env.BLOB_STORE_ID ? 'vercel-blob' : process.env.VERCEL ? null : 'file';
 /** Which storage accounts use; null when none is connected, and the app then saves on the device only. */
-export const storage = () => (process.env.APP_SECRET ? kind() : null);
+export const storage = () => (canSign() ? kind() : null);
 export function account(username: string): Account {
   const person = sha('person:' + username), k = storage();
   if (k === 'postgres') return pgAccount(person);

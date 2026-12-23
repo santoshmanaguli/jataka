@@ -162,7 +162,7 @@ function Account({ user, setUser, reload }: { user: string | null; setUser: (u: 
   const [mode, setMode] = useState<'login' | 'signup'>('login'), [name, setName] = useState(''), [pass, setPass] = useState(''), [msg, setMsg] = useState(''), [err, setErr] = useState(''), [here, setHere] = useState<Profile[]>([]), [busy, setBusy] = useState(false), dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => { device.list().then(setHere); }, [user]);
   const run = async (fn: () => Promise<void>) => { setBusy(true); setErr(''); setMsg(''); try { await fn(); } catch (e) { setErr((e as Error).message); } setBusy(false); };
-  if (user) return <><h2>Account</h2><p>Signed in as <b>{user}</b>. Your charts are encrypted and open on any device where you sign in.</p>
+  if (user) return <><h2>Account</h2><p>Signed in as <b>{user}</b>. Your charts open on any device where you sign in.</p>
     {here.length > 0 && <p><button disabled={busy} onClick={() => run(async () => { const r = await cloud.restore(here); clearDevice(); setHere([]); setMsg(`${r.restored} charts moved to your account`); reload(); })}>Move {here.length} {here.length === 1 ? 'chart' : 'charts'} from this browser to your account</button></p>}
     <div className="row"><button onClick={() => run(async () => { await api('logout', {}); setUser(null); })}>Sign out</button><button className="danger" onClick={() => dialog.current?.showModal()}>Delete account</button></div>
     {err && <p className="error" role="alert">{err}</p>}<p role="status" className="quiet">{msg}</p>

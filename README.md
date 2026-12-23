@@ -28,7 +28,7 @@ All of these come from one list of tools in `lib/agent.ts`.
 | Calculation | Swiss Ephemeris (WebAssembly, Moshier model), on the server in `lib/astro` |
 | Charts of guests | In their own browser |
 | Charts of signed-in people | Private Vercel Blob, or Postgres when `DATABASE_URL` is set (`lib/store.ts`) |
-| Security | scrypt passphrases, signed HttpOnly cookies, AES-256-GCM on stored charts |
+| Security | scrypt passphrases, signed HttpOnly cookies, optional AES-256-GCM on stored charts |
 
 ## Run it
 
@@ -38,13 +38,13 @@ npm run dev
 npm test
 ```
 
-It works with no settings. To turn on accounts, copy `.env.example` to `.env.local` and fill in `APP_SECRET`.
+It works with no settings. To turn on accounts locally, copy `.env.example` to `.env.local` and fill it in.
 
 ## Turn on accounts in Vercel
 
-1. Project, Settings, Environment Variables: add `APP_SECRET`, for example from `openssl rand -base64 48`. Keep a copy: saved charts cannot be read without it.
-2. Project, Storage: create a **private** Blob store, or a Neon Postgres database, and connect it to the project.
-3. Redeploy. `/api/health` then shows which storage accounts use.
+1. Project, Storage: create a Neon Postgres database (or a **private** Blob store) and connect it to the project.
+2. Redeploy. `/api/health` then shows which storage accounts use. Tables are created on first use.
+3. Optional: add `APP_SECRET`, for example from `openssl rand -base64 48`, to encrypt charts before they reach the database. Keep a copy: charts saved after that cannot be read without it. Adding it signs everyone out once.
 
 To change storage later, download a backup in Settings first and restore it after signing up again.
 
