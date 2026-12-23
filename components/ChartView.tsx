@@ -8,6 +8,7 @@ import { VARGAS } from '@/lib/astro/vargas';
 import type { Profile } from '@/lib/types';
 import AskAI from './AskAI';
 import Kundli from './Kundli';
+import Loader from './Loader';
 import Sky from './Sky';
 import { api, birthDay, birthTime, clock, day, dayClock, dms, today } from './lib';
 import type { Prefs } from './lib';
@@ -32,7 +33,7 @@ export default function ChartView({ p, prefs, tab, go, onEdit, onSave }: { p: Pr
     </header>
     <nav className="tabs" aria-label="Chart sections">{ORDER_OF_TABS.map(i => <button key={i} aria-current={i === tab ? 'page' : undefined} onClick={() => go(i)}>{TABS[i]}</button>)}</nav>
     {err && <p className="error" role="alert">{err}</p>}
-    {!c && !err && tab !== 9 && <p className="quiet">Calculating the chart…</p>}
+    {!c && !err && tab !== 9 && <Loader text="Calculating the chart" />}
     {tab === 9 && <div className="tab-body"><AskAI p={p} prefs={prefs} /></div>}
     {c && tab !== 9 && <div className="tab-body">
       {tab === 0 && <Overview c={c} p={p} prefs={prefs} running={running} go={go} />}
@@ -160,6 +161,7 @@ function TransitView({ c, prefs }: { c: Chart; prefs: Prefs }) {
   return <>
     <label className="inline">Transits on <input type="date" value={date} onChange={e => setDate(e.target.value)} /></label>
     {err && <p className="error" role="alert">{err}</p>}
+    {!t && !err && <Loader text="Calculating the transits" />}
     {t && <><div className="pair"><Kundli lagna={c.lagna.sign} signs={t.planets.map(p => p.sign)} style={prefs.style} title="Gochara" sub="from birth Lagna" degs={t.planets.map(p => p.deg)} lagnaDeg={c.lagna.deg} retro={t.planets.map(p => p.retro)} /><Kundli {...c.vargas[1]} style={prefs.style} title="Birth" sub="D1" degs={c.planets.map(p => p.deg)} lagnaDeg={c.lagna.deg} retro={c.planets.map(p => p.retro)} /></div>
       <Table label="Transits" head={['Graha', 'Now in', 'Nakshatra', 'From Lagna', 'From Chandra', 'Own bindus', 'Sarva bindus']}>{t.planets.map(p => <tr key={p.g}><th scope="row">{GRAHAS[p.g]}</th><td>{SIGNS[p.sign]} {dms(p.deg)}{p.retro && <small> retrograde</small>}</td><td>{star(p.nak, p.pada)}</td><td>{houseFrom(c.lagna.sign, p.sign)}</td><td>{houseFrom(c.planets[1].sign, p.sign)}</td><td>{p.g < 7 ? c.ashtakavarga.bav[p.g][p.sign] : '–'}</td><td>{c.ashtakavarga.sav[p.sign]}</td></tr>)}</Table>
       <h2>Next sign changes of Guru, Shani and Rahu</h2>

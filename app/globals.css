@@ -92,6 +92,10 @@ thead th { color: var(--soft); font-size: 12px; line-height: 16px; font-weight: 
 /* On opening, each graha travels along its orbit to its place. */
 main .birth-sky .s-move, .welcome .s-move { transform-origin: 320px 320px; transform-box: view-box; animation: arrive 1.6s cubic-bezier(.16, .8, .24, 1) backwards; } .birth-sky .s-name, .welcome .s-name { animation: appear .4s 1.3s backwards; } @keyframes arrive { from { transform: rotate(110deg); opacity: 0; } } @keyframes appear { from { opacity: 0; } }
 
+/* Waiting. It appears after a moment, so quick answers don't flash. */
+.loader { display: grid; justify-items: center; gap: 14px; padding: clamp(48px, 16vh, 140px) 16px; color: var(--soft); animation: appear .25s .15s backwards; } .loader svg { width: 72px; height: 72px; overflow: visible; }
+.loader .o { fill: none; stroke: var(--hair); stroke-width: 1.2; } .loader .sun { fill: #ffb43c; } .loader g { fill: var(--ink); transform-origin: 32px 32px; animation: circle 1.1s linear infinite; } .loader .g2 { fill: var(--action); animation-duration: 1.9s; } .loader .g3 { fill: var(--soft); animation-duration: 3.1s; } @keyframes circle { to { transform: rotate(-360deg); } }
+
 /* Medium screens keep only the icons of the sidebar */
 @media (max-width: 1263px) { :root { --side: 73px; } .bar nav a { justify-content: center; } .bar nav span, .brand span { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; } .brand { justify-content: center; padding-inline: 0; } }
 /* Phones: a bar at the top and one at the bottom */

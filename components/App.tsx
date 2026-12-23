@@ -5,6 +5,7 @@ import type { Koota } from '@/lib/astro/match';
 import { MASAS, NAKSHATRAS, RITUS, SAMVATSARAS, SIGNS, VARAS, YOGAS } from '@/lib/astro/constants';
 import type { Profile } from '@/lib/types';
 import ChartView from './ChartView';
+import Loader from './Loader';
 import Nav from './Nav';
 import Sky from './Sky';
 import { AccountPage, AuthScreen } from './Account';
@@ -43,7 +44,7 @@ export default function App() {
       {who?.accounts && !who.user && ['signin', 'signup', 'reset'].includes(page) ? <AuthScreen key={page} page={page as AuthPage} onDone={user => { setWho({ accounts: true, user }); device.list().then(l => go(l.length ? 'account' : '')); }} />
         : who?.user && page === 'account' ? <AccountPage user={who.user} onUser={user => { setWho({ accounts: true, user }); go(user ? 'account' : ''); }} reload={load} />
         : page === 'day' ? <DayView prefs={prefs} />
-        : !charts || !who ? !err && <p className="quiet">Opening…</p>
+        : !charts || !who ? !err && <Loader text="Opening your charts" />
         : page === 'new' ? <div className="narrow"><header className="page-head"><h1>Add a chart</h1></header><Editor onSave={async p => { const s = await save(p); go('c-' + s.id); }} onCancel={() => go('')} /></div>
         : page === 'edit' && current ? <div className="narrow"><header className="page-head"><h1>Edit details</h1></header><Editor key={id} p={current} onSave={async p => { await save(p); go('c-' + id); }} onCancel={() => go('c-' + id)} onDelete={async () => { await shelf.remove(id); setCharts(charts.filter(c => c.id !== id)); go(''); }} /></div>
         : page === 'c' && current ? <ChartView key={id} p={current} prefs={prefs} tab={Number(tab) || 0} go={t => go(`c-${id}-${t}`)} onEdit={() => go('edit-' + id)} onSave={async p => { await save(p); }} />
@@ -59,7 +60,7 @@ function Welcome({ prefs, onSave }: { prefs: Prefs; onSave: (p: Partial<Profile>
   const [sky, setSky] = useState<Chart | null>(null);
   useEffect(() => { const [date, time] = new Date().toISOString().split('T'); api<Chart>('chart', { birth: { date, time: time.slice(0, 5), tz: 'UTC', lat: 23.1765, lon: 75.7885 }, settings: prefs }).then(setSky, () => {}); }, [prefs]);
   return <div className="welcome"><div><h1>Your full kundli, ready for any AI</h1><p>Enter the birth details to see every chart, dasha and yoga. Then ask ChatGPT, Claude or Gemini about it.</p><Editor onSave={onSave} brief /></div>
-    <aside>{sky ? <><Sky lons={sky.planets.map(p => p.lon)} asc={sky.lagna.lon} retro={sky.planets.map(p => p.retro)} label="The sky now over Ujjain" /><p className="quiet">The grahas where they are at this moment, seen from Ujjain. Those above the line are up in the sky.</p></> : <div className="sky" />}</aside></div>;
+    <aside>{sky ? <><Sky lons={sky.planets.map(p => p.lon)} asc={sky.lagna.lon} retro={sky.planets.map(p => p.retro)} label="The sky now over Ujjain" /><p className="quiet">The grahas where they are at this moment, seen from Ujjain. Those above the line are up in the sky.</p></> : <Loader text="Finding the grahas" />}</aside></div>;
 }
 
 function List({ charts, user }: { charts: Profile[]; user: string | null }) {
@@ -123,6 +124,7 @@ function Match({ charts, prefs }: { charts: Profile[]; prefs: Prefs }) {
   return <><header className="page-head"><h1>Ashtakoota match</h1></header>
     <div className="two">{pick('Bride', b, setB, 'female')}{pick('Groom', g, setG, 'male')}</div>
     {err && <p className="error" role="alert">{err}</p>}
+    {b && g && !r && !err && <Loader text="Matching the two charts" />}
     {charts.length < 2 && <p className="quiet">Save two charts to compare them.</p>}
     {r && <><p className="score"><b>{r.total}</b> of 36 <span>{r.total >= 25 ? 'Very good by guna count' : r.total >= 18 ? 'Acceptable by guna count' : 'Below the usual minimum of 18'}</span></p>
       <div className="scroll slim"><table><thead><tr><th>Koota</th><th>Bride</th><th>Groom</th><th>Points</th></tr></thead><tbody>{r.kootas.map(k => <tr key={k.name}><th scope="row">{k.name} <small>{k.about}</small></th><td>{k.bride}</td><td>{k.groom}</td><td className={k.score === 0 ? 'bad' : k.score === k.max ? 'good' : ''}>{k.score} of {k.max}{k.note && <small> {k.note}</small>}</td></tr>)}</tbody></table></div>
@@ -139,6 +141,7 @@ function DayView({ prefs }: { prefs: Prefs }) {
   return <><header className="page-head"><h1>Panchanga</h1></header>
     <div className="two"><label className="field">Date<input type="date" value={date} onChange={e => setDate(e.target.value)} /></label><PlaceField key={place.name} value={place.name} onPick={p => { setPlace(p); write('jataka-place', p); }} /></div>
     {err && <p className="error" role="alert">{err}</p>}
+    {!d && !err && <Loader text="Calculating the panchanga" />}
     {d && <><dl className="facts">
       {([['Vara', VARAS[d.vara]], ['Tithi', <>{d.tithi.paksha} {d.tithi.name}{until(d.tithi.end)}</>], ['Nakshatra', <>{NAKSHATRAS[d.nakshatra.index]}{until(d.nakshatra.end)}</>], ['Yoga', <>{YOGAS[d.yoga.index]}{until(d.yoga.end)}</>], ['Karana', <>{d.karana.name}{until(d.karana.end)}</>],
         ['Masa', <>{d.month.adhika ? 'Adhika ' : ''}{MASAS[d.month.index]}<small>amanta</small></>], ['Samvatsara', <>{SAMVATSARAS[d.samvatsara]}<small>Shaka {d.shaka}</small></>], ['Ritu', <>{RITUS[d.ritu]}<small>{d.ayana}</small></>],
