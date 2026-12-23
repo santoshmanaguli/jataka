@@ -48,7 +48,7 @@ export default function ChartView({ p, prefs, tab, go, onEdit, onSave }: { p: Pr
 }
 
 const Facts = ({ rows }: { rows: [string, React.ReactNode][] }) => <dl className="facts">{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>;
-const Table = ({ head, children, label }: { head: string[]; children: React.ReactNode; label: string }) => <div className="scroll" tabIndex={0} role="region" aria-label={label}><table><thead><tr>{head.map(h => <th key={h} scope="col">{h}</th>)}</tr></thead><tbody>{children}</tbody></table></div>;
+const Table = ({ head, children, label, num }: { head: string[]; children: React.ReactNode; label: string; num?: boolean }) => <div className={`scroll${head.length < 6 ? ' slim' : ''}${num ? ' num' : ''}`} tabIndex={0} role="region" aria-label={label}><table><thead><tr>{head.map(h => <th key={h} scope="col">{h}</th>)}</tr></thead><tbody>{children}</tbody></table></div>;
 const star = (n: number, pada: number) => `${NAKSHATRAS[n]} ${pada}`;
 
 function Overview({ c, p, prefs, running, go }: { c: Chart; p: Profile; prefs: Prefs; running: Period[]; go: (t: number) => void }) {
@@ -65,10 +65,10 @@ function Overview({ c, p, prefs, running, go }: { c: Chart; p: Profile; prefs: P
       ['Birth tithi', <>{c.panchanga.tithi.paksha} {c.panchanga.tithi.name}<small>{VARAS[c.panchanga.vara]}</small></>],
     ]} /></div>
     <h2>Grahas</h2>
-    <Table label="Graha positions" head={['Graha', 'Rashi', 'Degree', 'Nakshatra', 'House', 'Rules', 'Dignity', 'State', 'Aspects']}>
+    <Table label="Graha positions" head={['Graha', 'Rashi', 'Degree', 'Nakshatra', 'House', 'Rules', 'Dignity', 'State', 'Avastha', 'Aspects']}>
       {c.planets.map(x => <tr key={x.g}><th scope="row">{GRAHAS[x.g]}{x.g < 7 && <small> {GRAHAS_EN[x.g]}</small>}</th><td>{SIGNS[x.sign]}</td><td>{dms(x.deg)}</td><td>{star(x.nak, x.pada)} <small>{GRAHAS[x.nakLord]}</small></td><td>{x.house}{x.bhava !== x.house && <small> chalit {x.bhava}</small>}</td><td>{x.rules.join(', ') || '–'}</td>
         <td className={x.dignity === 'Exalted' || x.dignity === 'Own sign' || x.dignity === 'Moolatrikona' ? 'good' : x.dignity === 'Debilitated' ? 'bad' : ''}>{x.dignity ?? '–'}</td>
-        <td>{[x.retro && 'Retrograde', x.combust && 'Combust', x.vargottama && 'Vargottama'].filter(Boolean).join(', ') || '–'}<small> {x.avastha}</small></td><td>{x.aspects.length ? x.aspects.join(', ') : '–'}</td></tr>)}
+        <td className="lines">{[x.retro && 'Retrograde', x.combust && 'Combust', x.vargottama && 'Vargottama'].filter(Boolean).join('\n') || '–'}</td><td>{x.avastha}</td><td>{x.aspects.length ? x.aspects.join(', ') : '–'}</td></tr>)}
     </Table>
     <h2>Bhavas</h2>
     <Table label="Bhavas" head={['House', 'Rashi', 'Lord', 'Lord sits in', 'Occupants', 'Aspected by', 'Chalit midpoint', 'Chalit occupants']}>
@@ -122,7 +122,7 @@ function Strength({ c, prefs }: { c: Chart; prefs: Prefs }) {
     <h2>Shadbala</h2>
     <p className="quiet">Strength against the minimum each graha needs. The upright line marks 100%.</p>
     <ul className="bars">{c.shadbala.map(s => <li key={s.graha}><span>{GRAHAS[s.graha]}</span><span className="track" style={{ '--req': `${100 / max}%` } as React.CSSProperties}><i className={s.ratio >= 1 ? '' : 'low'} style={{ width: `${(s.ratio / max) * 100}%` }} /></span><b>{Math.round(s.ratio * 100)}%</b></li>)}</ul>
-    <Table label="Shadbala components" head={['Graha', 'Sthana', 'Dig', 'Kala', 'Cheshta', 'Naisargika', 'Drik', 'Total', 'Rupas', 'Ishta', 'Kashta']}>
+    <Table num label="Shadbala components" head={['Graha', 'Sthana', 'Dig', 'Kala', 'Cheshta', 'Naisargika', 'Drik', 'Total', 'Rupas', 'Ishta', 'Kashta']}>
       {c.shadbala.map(s => <tr key={s.graha}><th scope="row">{GRAHAS[s.graha]}</th><td>{f(s.sthana)}</td><td>{f(s.dig)}</td><td>{f(s.kala)}</td><td>{s.graha < 2 ? 'in Kala' : f(s.cheshta)}</td><td>{f(s.naisargika)}</td><td>{f(s.drik)}</td><td>{f(s.total)}</td><td>{s.rupas.toFixed(2)}</td><td>{f(s.ishta)}</td><td>{f(s.kashta)}</td></tr>)}
     </Table>
     <p className="quiet">In shashtiamsas. Schools differ on a few Kala bala steps, so expect small differences from other software. Graha yuddha is not applied.</p>
@@ -130,7 +130,7 @@ function Strength({ c, prefs }: { c: Chart; prefs: Prefs }) {
     <div className="varga-focus"><Kundli {...c.vargas[1]} style={prefs.style} title={sel < 0 ? 'Sarva' : GRAHAS[sel]} sub={`${nums.reduce((a, b) => a + b, 0)} bindus`} numbers={nums} />
       <div><div className="seg wrap" role="group" aria-label="Ashtakavarga of"><button aria-pressed={sel < 0} onClick={() => setSel(-1)}>Sarva</button>{av.bav.map((_, g) => <button key={g} aria-pressed={sel === g} onClick={() => setSel(g)}>{GRAHAS[g]}</button>)}</div>
         <p className="quiet">The number in each rashi is its bindus. In Sarvashtakavarga 28 is average; in a single graha’s chart, 4.</p></div></div>
-    <Table label="Bindus by rashi" head={['Rashi', ...GRAHA_ABBR.slice(0, 7), 'Total']}>{SIGNS.map((s, i) => <tr key={s}><th scope="row">{s} <small>house {houseFrom(c.lagna.sign, i)}</small></th>{av.bav.map((r, g) => <td key={g}>{r[i]}</td>)}<td className={av.sav[i] >= 30 ? 'good' : av.sav[i] < 25 ? 'bad' : ''}><b>{av.sav[i]}</b></td></tr>)}</Table>
+    <Table num label="Bindus by rashi" head={['Rashi', ...GRAHA_ABBR.slice(0, 7), 'Total']}>{SIGNS.map((s, i) => <tr key={s}><th scope="row">{s} <small>house {houseFrom(c.lagna.sign, i)}</small></th>{av.bav.map((r, g) => <td key={g}>{r[i]}</td>)}<td className={av.sav[i] >= 30 ? 'good' : av.sav[i] < 25 ? 'bad' : ''}><b>{av.sav[i]}</b></td></tr>)}</Table>
     <h2>Vimshopaka bala</h2><p className="quiet">Dignity across the sixteen vargas, out of 20.</p>
     <ul className="bars">{c.vimshopaka.map((v, g) => <li key={g}><span>{GRAHAS[g]}</span><span className="track"><i style={{ width: `${v * 5}%` }} /></span><b>{v.toFixed(1)}</b></li>)}</ul>
     <h2>Panchadha maitri</h2>
@@ -174,7 +174,7 @@ function Jaimini({ c, prefs }: { c: Chart; prefs: Prefs }) {
     <p className="quiet">Eight-karaka scheme, with Rahu’s degrees counted from the end of its sign.</p>
     <h2>Arudha padas</h2><Table label="Arudha padas" head={['Pada', 'Rashi', 'House']}>{c.arudha.map((s, i) => <tr key={i}><th scope="row">A{i + 1}{i === 0 ? ' (Arudha Lagna)' : i === 11 ? ' (Upapada)' : ''}</th><td>{SIGNS[s]}</td><td>{houseFrom(c.lagna.sign, s)}</td></tr>)}</Table>
     <p className="quiet">Mangala is taken as lord of Vrischika and Shani of Kumbha.</p>
-    <h2>Special lagnas and upagrahas</h2><Table label="Special points" head={['Point', 'Rashi', 'Degree', 'House', 'About']}>{c.special.map(s => <tr key={s.name}><th scope="row">{s.name}</th><td>{SIGNS[Math.floor(s.lon / 30)]}</td><td>{dms(s.lon % 30)}</td><td>{houseFrom(c.lagna.sign, Math.floor(s.lon / 30))}</td><td>{s.about}</td></tr>)}</Table>
+    <h2>Special lagnas and upagrahas</h2><Table label="Special points" head={['Point', 'Rashi', 'Degree', 'House', 'About']}>{c.special.map(s => <tr key={s.name}><th scope="row">{s.name}</th><td>{SIGNS[Math.floor(s.lon / 30)]}</td><td>{dms(s.lon % 30)}</td><td>{houseFrom(c.lagna.sign, Math.floor(s.lon / 30))}</td><td className="words">{s.about}</td></tr>)}</Table>
     <div className="pair"><Kundli lagna={j.karakamsha} signs={c.vargas[9].signs} style={prefs.style} title="Karakamsha" sub="D9 from Atmakaraka" /><Kundli lagna={c.arudha[0]} signs={c.vargas[1].signs} style={prefs.style} title="Arudha" sub="D1 from Arudha Lagna" /></div>
   </>;
 }

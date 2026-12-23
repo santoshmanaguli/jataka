@@ -4,7 +4,9 @@ import { GRAHAS, GRAHA_ABBR, NAKSHATRAS, SIGNS } from '@/lib/astro/constants';
 
 // Orbits in the order of the Surya Siddhanta: Earth in the middle, Chandra nearest, Shani farthest; Rahu and Ketu outside.
 const ORBIT = [142, 62, 170, 90, 200, 116, 230, 253, 253], SIZE = [17, 10, 8, 7, 15, 9.5, 11.5, 8, 6];
-const BODY = [['#fff6d8', '#ffb43c', '#e8641b'], ['#ffffff', '#c9cfdd', '#4a5166'], ['#ffb394', '#d2502c', '#3e1009'], ['#eef0e6', '#9fae9a', '#2c3733'], ['#fff0d2', '#d9a566', '#4b2c15'], ['#ffffff', '#f3dfb2', '#6b5630'], ['#fbeac2', '#cfae72', '#3d2f18'], ['#3a4266', '#12162c', '#05070f'], ['#e8f4ff', '#7fb4e6', '#1b3a63']];
+// Brightness in percent: lit side, middle, far side. The light theme shows the negative.
+const BODY = [[100, 96, 82], [98, 80, 34], [74, 48, 14], [88, 62, 22], [94, 72, 26], [100, 90, 44], [92, 70, 24], [26, 12, 4], [90, 60, 22]];
+const tone = (v: number) => ({ stopColor: `light-dark(hsl(0 0% ${100 - v}%), hsl(0 0% ${v}%))` });
 const C = 320;
 
 /** Where the nine grahas stand in the sidereal sky. The left end of the line is the rising point. */
@@ -17,9 +19,9 @@ export default function Sky({ lons, asc, retro, label }: { lons: number[]; asc: 
   return <svg className="sky" viewBox="0 0 640 640" role="img" aria-label={words}>
     <defs>
       {BODY.map((c, g) => { const [x, y] = at(lons[g], ORBIT[g]), d = Math.hypot(sun[0] - x, sun[1] - y) || 1; // each graha is lit from the side facing Surya
-        return <radialGradient key={g} id={`${id}b${g}`} cx={f(0.5 + (g ? (0.3 * (sun[0] - x)) / d : 0))} cy={f(0.5 + (g ? (0.3 * (sun[1] - y)) / d : 0))} r={g ? '.75' : '.55'}><stop offset="0" stopColor={c[0]} /><stop offset=".5" stopColor={c[1]} /><stop offset="1" stopColor={c[2]} /></radialGradient>; })}
-      <radialGradient id={id + 'glow'}><stop offset="0" stopColor="#ffbe55" stopOpacity=".55" /><stop offset=".35" stopColor="#ff9a3c" stopOpacity=".16" /><stop offset="1" stopColor="#ff9a3c" stopOpacity="0" /></radialGradient>
-      <radialGradient id={id + 'e'} cx=".35" cy=".3"><stop offset="0" stopColor="#bfe6ff" /><stop offset=".5" stopColor="#2f7fc4" /><stop offset="1" stopColor="#0b2342" /></radialGradient>
+        return <radialGradient key={g} id={`${id}b${g}`} cx={f(0.5 + (g ? (0.3 * (sun[0] - x)) / d : 0))} cy={f(0.5 + (g ? (0.3 * (sun[1] - y)) / d : 0))} r={g ? '.75' : '.55'}><stop offset="0" style={tone(c[0])} /><stop offset=".5" style={tone(c[1])} /><stop offset="1" style={tone(c[2])} /></radialGradient>; })}
+      <radialGradient id={id + 'glow'}><stop offset="0" style={tone(100)} stopOpacity=".55" /><stop offset=".35" style={tone(100)} stopOpacity=".16" /><stop offset="1" style={tone(100)} stopOpacity="0" /></radialGradient>
+      <radialGradient id={id + 'e'} cx=".35" cy=".3"><stop offset="0" style={tone(90)} /><stop offset=".5" style={tone(55)} /><stop offset="1" style={tone(18)} /></radialGradient>
     </defs>
     <path className="s-below" d={`M${C - 268} ${C}A268 268 0 0 0 ${C + 268} ${C}Z`} />
     {[...new Set(ORBIT)].map(r => <circle key={r} cx={C} cy={C} r={r} className="s-orbit" />)}

@@ -126,7 +126,7 @@ function Match({ charts, prefs }: { charts: Profile[]; prefs: Prefs }) {
     {err && <p className="error" role="alert">{err}</p>}
     {charts.length < 2 && <p className="quiet">Save two charts to compare them.</p>}
     {r && <><p className="score"><b>{r.total}</b> of 36 <span>{r.total >= 25 ? 'Very good by guna count' : r.total >= 18 ? 'Acceptable by guna count' : 'Below the usual minimum of 18'}</span></p>
-      <div className="scroll"><table><thead><tr><th>Koota</th><th>Bride</th><th>Groom</th><th>Points</th></tr></thead><tbody>{r.kootas.map(k => <tr key={k.name}><th scope="row">{k.name} <small>{k.about}</small></th><td>{k.bride}</td><td>{k.groom}</td><td className={k.score === 0 ? 'bad' : k.score === k.max ? 'good' : ''}>{k.score} of {k.max}{k.note && <small> {k.note}</small>}</td></tr>)}</tbody></table></div>
+      <div className="scroll slim"><table><thead><tr><th>Koota</th><th>Bride</th><th>Groom</th><th>Points</th></tr></thead><tbody>{r.kootas.map(k => <tr key={k.name}><th scope="row">{k.name} <small>{k.about}</small></th><td>{k.bride}</td><td>{k.groom}</td><td className={k.score === 0 ? 'bad' : k.score === k.max ? 'good' : ''}>{k.score} of {k.max}{k.note && <small> {k.note}</small>}</td></tr>)}</tbody></table></div>
       <p>Bride: {mars(r.bride.mangal)}. Groom: {mars(r.groom.mangal)}.</p>
       <p className="quiet">Guna count uses only the two Moons. A full match also weighs the 7th house, Navamsha, dashas and the people themselves. Vashya and Gana tables vary slightly between traditions.</p></>}</>;
 }
