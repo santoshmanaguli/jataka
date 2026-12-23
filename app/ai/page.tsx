@@ -1,10 +1,11 @@
 import type { Metadata } from 'next';
 import { headers } from 'next/headers';
+import Nav from '@/components/Nav';
 export const metadata: Metadata = { title: 'Jataka for AI', description: 'Use Jataka kundlis from ChatGPT, Claude, Gemini and AI agents.' };
 
 export default async function Page() {
   const h = await headers(), host = h.get('x-forwarded-host') ?? h.get('host'), o = `${h.get('x-forwarded-proto') ?? 'https'}://${host}`;
-  return <div className="shell"><header className="bar"><a className="brand" href="/">Jataka</a><nav aria-label="Main"><a href="/">Open the app</a></nav></header>
+  return <div className="shell"><Nav page="ai" base="/" />
     <main className="guide"><h1>Jataka for AI</h1><p>AI models guess planetary positions badly. Jataka calculates them, and the AI does the reading. Everything here is free and needs no key.</p>
       <h2>In any chat</h2><p>Open a chart, choose Ask AI, then Copy for AI. Paste it into ChatGPT, Claude, Gemini, Grok, DeepSeek or any other model. This always works.</p>
       <h2>With a link</h2><p>Give this to an AI that can open web pages, with your own details in it:</p><p className="linkbox">{o}/kundli?date=1947-08-15&amp;time=00:00&amp;place=New%20Delhi</p>

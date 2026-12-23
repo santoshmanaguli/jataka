@@ -60,7 +60,7 @@ export function AccountPage({ user, onUser, reload }: { user: string; onUser: (u
   const show = (w: typeof open) => { setScript(''); setOpen(open === w ? '' : w); setCurrent(''); setNext(''); setErr(''); setMsg(''); };
   if (code) return <section className="auth"><RecoveryCode code={code} user={user} button="Done" onDone={() => { setCode(''); setHasCode(true); setOpen(''); setCurrent(''); }} /></section>;
   const problem = err && <p className="error" role="alert">{err}</p>;
-  return <><header className="page-head"><div><h1>Account</h1><p>Signed in as {user}</p></div><button onClick={() => run(async () => { await api('logout', {}); onUser(null); })}>Sign out</button></header>
+  return <div className="narrow"><header className="page-head"><div><h1>Account</h1><p>Signed in as {user}</p></div><button onClick={() => run(async () => { await api('logout', {}); onUser(null); })}>Sign out</button></header>
     {hasCode === false && <div className="notice"><p><b>You have no recovery code yet.</b> Without one, a forgotten passphrase means losing this account.</p>{open !== 'code' && <button className="primary" onClick={() => show('code')}>Make a recovery code</button>}</div>}
     {here.length > 0 && <div className="notice"><p>{here.length} {here.length === 1 ? 'chart is' : 'charts are'} saved only in this browser.</p><button disabled={busy} onClick={() => run(async () => { const r = await cloud.restore(here); clearDevice(); setHere([]); setMsg(`${r.restored} ${r.restored === 1 ? 'chart' : 'charts'} moved to your account`); reload(); })}>Move to my account</button></div>}
     <p role="status" className="quiet">{msg}</p>{!open && problem}
@@ -77,5 +77,5 @@ export function AccountPage({ user, onUser, reload }: { user: string; onUser: (u
           : <form onSubmit={e => { e.preventDefault(); run(async () => { const r = await api<{ key: string }>('backup', { current }); setScript(sheetScript(location.origin, r.key)); setSheet({ last: null }); setCurrent(''); }); }}><Secret label="Current passphrase" value={current} set={setCurrent} />{problem}<button className="primary" disabled={busy}>{busy ? 'One moment…' : 'Make my backup script'}</button></form>)}</li>
       <li><div><h2>Delete account</h2><p>Removes every chart and note in it, for good. Download a backup in Settings first if you may want them.</p></div><button className="danger" aria-expanded={open === 'close'} onClick={() => show('close')}>Delete account</button>
         {open === 'close' && <form onSubmit={e => { e.preventDefault(); run(async () => { await api('close', { current }); onUser(null); }); }}><Secret label="Enter your passphrase to confirm" value={current} set={setCurrent} />{problem}<button className="danger" disabled={busy}>{busy ? 'Deleting…' : 'Delete account and all charts'}</button></form>}</li>
-    </ul></>;
+    </ul></div>;
 }

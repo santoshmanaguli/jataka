@@ -24,10 +24,11 @@ export default function ChartView({ p, prefs, tab, go, onEdit, onSave }: { p: Pr
   const now = msToJd(Date.now());
   const running = useMemo(() => { if (!c) return []; const path: Period[] = []; let list = vimshottari(c.planets[1].lon, c.jd); for (let i = 0; i < 3; i++) { const x = list.find(d => d.start <= now && now < d.end); if (!x) break; path.push(x); list = vimSub(x); } return path; }, [c]); // eslint-disable-line
   return <>
-    <header className="page-head">
-      <div><h1>{p.name}</h1>
-        <p>{birthDay(p.date)}, {birthTime(p.time)}{p.place && `, ${p.place}`}</p></div>
-      <div className="row"><button className="primary" onClick={() => go(9)}>Ask AI</button><button onClick={onEdit}>Edit details</button></div>
+    <header className="profile">
+      <div className="portrait" aria-hidden="true">{c && <Sky lons={c.planets.map(x => x.lon)} asc={c.lagna.lon} retro={[]} label="" />}</div>
+      <div className="p-top"><h1>{p.name}</h1><div className="row"><button onClick={() => go(9)}>Ask AI</button><button onClick={onEdit}>Edit details</button></div></div>
+      <ul className="p-stats">{p.summary && <><li><b>{SIGNS[p.summary.moon]}</b> rashi</li><li><b>{SIGNS[p.summary.lagna]}</b> lagna</li><li><b>{NAKSHATRAS[p.summary.nak]}</b> pada {p.summary.pada}</li></>}</ul>
+      <p className="p-bio">{birthDay(p.date)}, {birthTime(p.time)}{p.place && <><br />{p.place}</>}{p.group && <><br /><span>{p.group}</span></>}</p>
     </header>
     <nav className="tabs" aria-label="Chart sections">{ORDER_OF_TABS.map(i => <button key={i} aria-current={i === tab ? 'page' : undefined} onClick={() => go(i)}>{TABS[i]}</button>)}</nav>
     {err && <p className="error" role="alert">{err}</p>}

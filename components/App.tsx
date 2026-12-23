@@ -5,6 +5,7 @@ import type { Koota } from '@/lib/astro/match';
 import { MASAS, NAKSHATRAS, RITUS, SAMVATSARAS, SIGNS, VARAS, YOGAS } from '@/lib/astro/constants';
 import type { Profile } from '@/lib/types';
 import ChartView from './ChartView';
+import Nav from './Nav';
 import Sky from './Sky';
 import { AccountPage, AuthScreen } from './Account';
 import type { AuthPage } from './Account';
@@ -36,17 +37,15 @@ export default function App() {
 
   const [page, id, tab] = route, current = charts?.find(c => c.id === id);
   return <div className="shell">
-    <header className="bar"><a className="brand" href="#charts">Jataka</a>
-      <nav aria-label="Main">{[['charts', 'Charts'], ['match', 'Match'], ['day', 'Panchanga'], ['options', 'Settings']].map(([h, t]) => <a key={h} href={'#' + h} aria-current={(page ?? 'charts') === h || (h === 'charts' && ['c', 'new', 'edit'].includes(page)) ? 'page' : undefined}>{t}</a>)}</nav>
-      {who?.accounts && (who.user ? <a className="me" href="#account" aria-current={page === 'account' ? 'page' : undefined}>{who.user}</a> : <a className="me button" href="#signin">Sign in</a>)}</header>
+    <Nav page={['c', 'edit'].includes(page) || !page ? 'charts' : ['signup', 'reset'].includes(page) ? 'signin' : page} user={who?.user} accounts={who?.accounts} />
     <main>
       {err && <p className="error" role="alert">{err} <button className="link" onClick={load}>Try again</button></p>}
       {who?.accounts && !who.user && ['signin', 'signup', 'reset'].includes(page) ? <AuthScreen key={page} page={page as AuthPage} onDone={user => { setWho({ accounts: true, user }); device.list().then(l => go(l.length ? 'account' : '')); }} />
         : who?.user && page === 'account' ? <AccountPage user={who.user} onUser={user => { setWho({ accounts: true, user }); go(user ? 'account' : ''); }} reload={load} />
         : page === 'day' ? <DayView prefs={prefs} />
         : !charts || !who ? !err && <p className="quiet">Opening…</p>
-        : page === 'new' ? <><header className="page-head"><h1>Add a chart</h1></header><Editor onSave={async p => { const s = await save(p); go('c-' + s.id); }} onCancel={() => go('')} /></>
-        : page === 'edit' && current ? <><header className="page-head"><h1>Edit details</h1></header><Editor key={id} p={current} onSave={async p => { await save(p); go('c-' + id); }} onCancel={() => go('c-' + id)} onDelete={async () => { await shelf.remove(id); setCharts(charts.filter(c => c.id !== id)); go(''); }} /></>
+        : page === 'new' ? <div className="narrow"><header className="page-head"><h1>Add a chart</h1></header><Editor onSave={async p => { const s = await save(p); go('c-' + s.id); }} onCancel={() => go('')} /></div>
+        : page === 'edit' && current ? <div className="narrow"><header className="page-head"><h1>Edit details</h1></header><Editor key={id} p={current} onSave={async p => { await save(p); go('c-' + id); }} onCancel={() => go('c-' + id)} onDelete={async () => { await shelf.remove(id); setCharts(charts.filter(c => c.id !== id)); go(''); }} /></div>
         : page === 'c' && current ? <ChartView key={id} p={current} prefs={prefs} tab={Number(tab) || 0} go={t => go(`c-${id}-${t}`)} onEdit={() => go('edit-' + id)} onSave={async p => { await save(p); }} />
         : page === 'match' ? <Match charts={charts} prefs={prefs} />
         : page === 'options' ? <Settings prefs={prefs} set={p => { setPrefs(p); write('jataka-prefs', p); }} charts={charts} reload={load} who={who} restore={shelf.restore} />
@@ -67,13 +66,13 @@ function List({ charts, user }: { charts: Profile[]; user: string | null }) {
   const [q, setQ] = useState(''), [group, setGroup] = useState('');
   const groups = [...new Set(charts.map(c => c.group).filter(Boolean))].sort();
   const shown = charts.filter(c => (!group || c.group === group) && (c.name + ' ' + c.place + ' ' + c.group + ' ' + (c.summary ? NAKSHATRAS[c.summary.nak] + ' ' + SIGNS[c.summary.moon] : '')).toLowerCase().includes(q.trim().toLowerCase()));
-  return <><header className="page-head"><h1>Charts</h1><a className="button primary" href="#new">Add a chart</a></header>
-    <div className="row filters"><input type="search" aria-label="Search charts" placeholder="Search name, place, nakshatra" value={q} onChange={e => setQ(e.target.value)} />
+  return <><div className="narrow"><header className="page-head"><h1>Charts</h1><a className="button primary" href="#new">Add a chart</a></header>
+    <div className="row filters"><input type="search" aria-label="Search charts" placeholder="Search" value={q} onChange={e => setQ(e.target.value)} />
       {groups.length > 0 && <select aria-label="Group" value={group} onChange={e => setGroup(e.target.value)}><option value="">All groups</option>{groups.map(g => <option key={g}>{g}</option>)}</select>}</div>
-    <ul className="ledger">{shown.map(c => <li key={c.id}><a href={'#c-' + c.id}><span className="l-name">{c.name}{c.group && <small>{c.group}</small>}</span>
-      <span>{c.summary && <>{NAKSHATRAS[c.summary.nak]} {c.summary.pada}<small>{SIGNS[c.summary.moon]} rashi, {SIGNS[c.summary.lagna]} lagna</small></>}</span><span>{birthDay(c.date)}, {birthTime(c.time)}<small>{c.place}</small></span></a></li>)}</ul>
+    <ul className="ledger">{shown.map(c => <li key={c.id}><a href={'#c-' + c.id}><i className="face">{c.name.trim()[0]}</i><span className="l-main"><b>{c.name}</b>
+      <span>{c.summary ? `${SIGNS[c.summary.moon]} rashi, ${NAKSHATRAS[c.summary.nak]} ${c.summary.pada}` : c.place}</span><span className="l-born">{birthDay(c.date)}, {birthTime(c.time)}</span></span><span className="l-side">{birthDay(c.date)}<br />{birthTime(c.time)}</span></a></li>)}</ul>
     {!shown.length && <p className="quiet">No chart matches that search.</p>}
-    <p className="quiet after">{user ? `Saved in your account, ${user}.` : <>Saved in this browser only. <a href="#signup">Create an account</a> to keep them everywhere, or <a href="#options">download a backup</a>.</>}</p></>;
+    <p className="quiet after">{user ? `Saved in your account, ${user}.` : <>Saved in this browser only. <a href="#signup">Create an account</a> to keep them everywhere, or <a href="#options">download a backup</a>.</>}</p></div></>;
 }
 
 function PlaceField({ value, onPick, onText }: { value: string; onPick: (p: Place) => void; onText?: (t: string) => void }) {
@@ -153,12 +152,12 @@ function Settings({ prefs, set, charts, reload, who, restore: put }: { prefs: Pr
   const [msg, setMsg] = useState('');
   const backup = async () => { try { await saveFile(`jataka-backup-${today()}.json`, JSON.stringify({ app: 'jataka', saved: new Date().toISOString(), charts }, null, 1)); setMsg('Backup saved. The file is not encrypted, so keep it somewhere private.'); } catch { setMsg('The backup was not saved.'); } };
   const restore = async (f?: File) => { if (!f) return; setMsg('Restoring…'); try { const j = JSON.parse(await f.text()); const r = await put(j.charts); setMsg(`${r.restored} charts restored`); reload(); } catch (e) { setMsg(e instanceof SyntaxError ? 'That is not a backup file from this app.' : (e as Error).message); } };
-  return <><header className="page-head"><h1>Settings</h1></header>
+  return <div className="narrow"><header className="page-head"><h1>Settings</h1></header>
     <div className="editor">
       <label className="field">Chart style<select value={prefs.style} onChange={e => set({ ...prefs, style: e.target.value as Prefs['style'] })}><option value="south">South Indian</option><option value="north">North Indian</option></select></label>
       <label className="field">Ayanamsa<select value={prefs.ayanamsa} onChange={e => set({ ...prefs, ayanamsa: e.target.value as Prefs['ayanamsa'] })}><option value="lahiri">Lahiri (Chitrapaksha)</option><option value="pushya">Pushya-paksha</option><option value="kp">Krishnamurti</option><option value="raman">B. V. Raman</option></select></label>
       <label className="field">Rahu and Ketu<select value={prefs.node} onChange={e => set({ ...prefs, node: e.target.value as Prefs['node'] })}><option value="mean">Mean nodes</option><option value="true">True nodes</option></select></label></div>
     <h2>Backup</h2><p>Download every chart as one file now and then. You can restore it here at any time; charts with the same identity are replaced.</p>
     <div className="row"><button onClick={backup} disabled={!charts.length}>Download backup</button><label className="button">Restore from backup<input type="file" accept="application/json,.json" className="sr" onChange={e => { restore(e.target.files?.[0]); e.target.value = ''; }} /></label></div><p role="status" className="quiet">{msg}</p>
-    {who.accounts && <><h2>Account</h2><p>{who.user ? <>Signed in as {who.user}. <a href="#account">Manage your account</a></> : <><a href="#signin">Sign in</a> or <a href="#signup">create an account</a> to keep your charts on every device.</>}</p></>}</>;
+    {who.accounts && <><h2>Account</h2><p>{who.user ? <>Signed in as {who.user}. <a href="#account">Manage your account</a></> : <><a href="#signin">Sign in</a> or <a href="#signup">create an account</a> to keep your charts on every device.</>}</p></>}</div>;
 }
