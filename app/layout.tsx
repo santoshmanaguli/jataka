@@ -1,10 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import { connection } from 'next/server';
-import '@fontsource/michroma/latin-400.css';
-import '@fontsource/mukta/devanagari-500.css';
-import '@fontsource/mukta/latin-400.css';
-import '@fontsource/mukta/latin-500.css';
-import '@fontsource/mukta/latin-700.css';
+import '@fontsource-variable/inter/opsz.css';
 import './globals.css';
 import Cosmos from '@/components/Cosmos';
 
