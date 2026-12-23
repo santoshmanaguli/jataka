@@ -11,6 +11,8 @@ export interface Account {
   create(a: Auth): Promise<boolean>;
   /** Replaces how the person signs in, if it is still `from`; false when it changed in between. */
   change(from: Auth, to: Auth): Promise<boolean>;
+  /** When the person's sheet last read their charts; `now` records a read. */
+  copied(now?: boolean): Promise<string | null>;
   list(): Promise<Profile[]>;
   save(p: Profile[]): Promise<void>;
   remove(id: string): Promise<void>;
@@ -27,15 +29,18 @@ async function q(sql: string, args: unknown[] = []) {
   }
   ready ??= pool.query(`create table if not exists people (id text primary key, salt text not null, hash text not null, created timestamptz not null default now());
     alter table people add column if not exists recovery text;
+    alter table people add column if not exists backup text;
+    alter table people add column if not exists backup_at timestamptz;
     create table if not exists charts (person text not null references people(id) on delete cascade, id uuid not null, data text not null, updated timestamptz not null default now(), primary key (person, id));
     create table if not exists attempts (id text primary key, n int not null, until timestamptz not null);`);
   try { await ready; } catch (e) { ready = null; throw e; }
   return pool.query(sql, args);
 }
 const pgAccount = (person: string): Account => ({
-  auth: async () => (await q('select salt, hash, recovery from people where id=$1', [person])).rows[0] ?? null,
+  auth: async () => (await q('select salt, hash, recovery, backup from people where id=$1', [person])).rows[0] ?? null,
   create: async a => (await q('insert into people (id, salt, hash, recovery) values ($1,$2,$3,$4) on conflict do nothing', [person, a.salt, a.hash, a.recovery])).rowCount === 1,
-  change: async (from, to) => (await q('update people set salt=$2, hash=$3, recovery=$4 where id=$1 and hash=$5 and recovery is not distinct from $6', [person, to.salt, to.hash, to.recovery, from.hash, from.recovery])).rowCount === 1,
+  change: async (from, to) => (await q('update people set salt=$2, hash=$3, recovery=$4, backup=$5 where id=$1 and hash=$6 and recovery is not distinct from $7 and backup is not distinct from $8', [person, to.salt, to.hash, to.recovery, to.backup, from.hash, from.recovery, from.backup])).rowCount === 1,
+  copied: async now => (await q(now ? 'update people set backup_at=now() where id=$1 returning backup_at' : 'select backup_at from people where id=$1', [person])).rows[0]?.backup_at?.toISOString() ?? null,
   async list() {
     const rows: string[] = (await q('select data from charts where person=$1', [person])).rows.map(r => r.data), charts: Profile[] = rows.map(d => JSON.parse(open(d, person)));
     // Charts saved before APP_SECRET existed are encrypted the first time they are read.
@@ -51,7 +56,7 @@ const pgAccount = (person: string): Account => ({
 });
 
 // ---- A local file for each person, for development only ----
-type Vault = { auth: Auth; charts: Profile[] };
+type Vault = { auth: Auth; charts: Profile[]; copied?: string };
 function fileAccount(person: string): Account {
   const path = '.data/' + person;
   const load = () => readFile(path, 'utf8').then(t => JSON.parse(open(t, person)) as Vault, () => null);
@@ -61,6 +66,7 @@ function fileAccount(person: string): Account {
     auth: async () => (await load())?.auth ?? null,
     create: auth => write({ auth, charts: [] }, 'wx').then(() => true, () => false),
     change: async (from, to) => { if ((await load())?.auth.hash !== from.hash) return false; await edit(v => { v.auth = to; }); return true; },
+    copied: async now => { if (now) await edit(v => { v.copied = new Date().toISOString(); }); return (await load())?.copied ?? null; },
     list: async () => (await load())?.charts ?? [],
     save: ps => edit(v => { const ids = new Set(ps.map(p => p.id)); v.charts = [...v.charts.filter(c => !ids.has(c.id)), ...ps]; }),
     remove: id => edit(v => { v.charts = v.charts.filter(c => c.id !== id); }),

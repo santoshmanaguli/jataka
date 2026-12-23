@@ -1,8 +1,9 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
+import { sheetScript } from '@/lib/backup';
 import type { Profile } from '@/lib/types';
 import { clearDevice, cloud, device } from './backend';
-import { api, saveFile } from './lib';
+import { api, dayClock, saveFile } from './lib';
 
 type Done = { user: string; recovery?: string };
 export type AuthPage = 'signin' | 'signup' | 'reset';
@@ -53,10 +54,10 @@ export function AuthScreen({ page, onDone }: { page: AuthPage; onDone: (user: st
 }
 
 export function AccountPage({ user, onUser, reload }: { user: string; onUser: (u: string | null) => void; reload: () => void }) {
-  const [here, setHere] = useState<Profile[]>([]), [hasCode, setHasCode] = useState<boolean | null>(null), [open, setOpen] = useState<'' | 'pass' | 'code' | 'close'>(''), [current, setCurrent] = useState(''), [next, setNext] = useState(''), [code, setCode] = useState(''), [msg, setMsg] = useState(''), [err, setErr] = useState(''), [busy, setBusy] = useState(false);
-  useEffect(() => { device.list().then(setHere); api<{ recovery: boolean }>('account').then(a => setHasCode(a.recovery), () => {}); }, []);
+  const [here, setHere] = useState<Profile[]>([]), [hasCode, setHasCode] = useState<boolean | null>(null), [open, setOpen] = useState<'' | 'pass' | 'code' | 'close' | 'sheet'>(''), [current, setCurrent] = useState(''), [next, setNext] = useState(''), [code, setCode] = useState(''), [msg, setMsg] = useState(''), [err, setErr] = useState(''), [busy, setBusy] = useState(false), [sheet, setSheet] = useState<{ last: string | null } | null>(null), [script, setScript] = useState('');
+  useEffect(() => { device.list().then(setHere); api<{ recovery: boolean; backup: { last: string | null } | null }>('account').then(a => { setHasCode(a.recovery); setSheet(a.backup); }, () => {}); }, []);
   const run = async (fn: () => Promise<void>) => { setBusy(true); setErr(''); setMsg(''); try { await fn(); } catch (e) { setErr((e as Error).message); } setBusy(false); };
-  const show = (w: typeof open) => { setOpen(open === w ? '' : w); setCurrent(''); setNext(''); setErr(''); setMsg(''); };
+  const show = (w: typeof open) => { setScript(''); setOpen(open === w ? '' : w); setCurrent(''); setNext(''); setErr(''); setMsg(''); };
   if (code) return <section className="auth"><RecoveryCode code={code} user={user} button="Done" onDone={() => { setCode(''); setHasCode(true); setOpen(''); setCurrent(''); }} /></section>;
   const problem = err && <p className="error" role="alert">{err}</p>;
   return <><header className="page-head"><div><h1>Account</h1><p>Signed in as {user}</p></div><button onClick={() => run(async () => { await api('logout', {}); onUser(null); })}>Sign out</button></header>
@@ -68,6 +69,12 @@ export function AccountPage({ user, onUser, reload }: { user: string; onUser: (u
         {open === 'pass' && <form onSubmit={e => { e.preventDefault(); run(async () => { await api('passphrase', { current, passphrase: next }); show(''); setOpen(''); setMsg('Passphrase changed. Other devices are signed out.'); }); }}><input type="text" name="username" value={user} autoComplete="username" readOnly hidden /><Secret label="Current passphrase" value={current} set={setCurrent} /><Secret label="New passphrase" value={next} set={setNext} fresh hint={HINT} />{problem}<button className="primary" disabled={busy}>{busy ? 'Saving…' : 'Save new passphrase'}</button></form>}</li>
       <li><div><h2>Recovery code</h2><p>{hasCode ? 'You have one. Making a new code cancels the old one.' : 'The only way back in if you forget your passphrase.'}</p></div><button aria-expanded={open === 'code'} onClick={() => show('code')}>Make a new code</button>
         {open === 'code' && <form onSubmit={e => { e.preventDefault(); run(async () => { const r = await api<{ recovery: string }>('recovery', { current }); setCode(r.recovery); }); }}><Secret label="Current passphrase" value={current} set={setCurrent} />{problem}<button className="primary" disabled={busy}>{busy ? 'One moment…' : 'Show my new code'}</button></form>}</li>
+      <li><div><h2>Google Sheet backup</h2><p>{sheet ? (sheet.last ? `On. Your sheet last copied your charts on ${dayClock(Date.parse(sheet.last) / 86400000 + 2440587.5, Intl.DateTimeFormat().resolvedOptions().timeZone)}.` : 'Key made. Your sheet has not copied your charts yet.') : 'Copies every chart into your own Google Sheet each hour. The sheet keeps its rows even if this site is gone.'}</p></div>
+        <div className="row"><button aria-expanded={open === 'sheet'} onClick={() => show('sheet')}>{sheet ? 'Set up again' : 'Set up backup'}</button>{sheet && <button onClick={() => run(async () => { await api('backup', { off: true }); setSheet(null); setMsg('Backup is off. Rows already in your sheet stay there.'); })}>Turn off</button>}</div>
+        {open === 'sheet' && (script ? <div className="steps"><ol><li>Open your Google Sheet. In its menu, choose Extensions, then Apps Script.</li><li>Delete what is there, paste this script and save.</li><li>Choose <b>setup</b> at the top and press Run.</li><li>Google asks for permission and warns that the app is not verified, because the script is your own. Choose Advanced, then Go to the project, then Allow.</li></ol>
+          <textarea readOnly rows={7} value={script} aria-label="Script for your sheet" onFocus={e => e.target.select()} /><div className="row"><button className="primary" onClick={() => navigator.clipboard.writeText(script).then(() => setMsg('Script copied'), () => setMsg('Copying was blocked. Select the text and copy it.'))}>Copy script</button></div>
+          <p>The script holds a key that can read your charts, but not change them. Keep it to yourself. It is shown only now.</p></div>
+          : <form onSubmit={e => { e.preventDefault(); run(async () => { const r = await api<{ key: string }>('backup', { current }); setScript(sheetScript(location.origin, r.key)); setSheet({ last: null }); setCurrent(''); }); }}><Secret label="Current passphrase" value={current} set={setCurrent} />{problem}<button className="primary" disabled={busy}>{busy ? 'One moment…' : 'Make my backup script'}</button></form>)}</li>
       <li><div><h2>Delete account</h2><p>Removes every chart and note in it, for good. Download a backup in Settings first if you may want them.</p></div><button className="danger" aria-expanded={open === 'close'} onClick={() => show('close')}>Delete account</button>
         {open === 'close' && <form onSubmit={e => { e.preventDefault(); run(async () => { await api('close', { current }); onUser(null); }); }}><Secret label="Enter your passphrase to confirm" value={current} set={setCurrent} />{problem}<button className="danger" disabled={busy}>{busy ? 'Deleting…' : 'Delete account and all charts'}</button></form>}</li>
     </ul></>;

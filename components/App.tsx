@@ -5,7 +5,7 @@ import type { Koota } from '@/lib/astro/match';
 import { MASAS, NAKSHATRAS, RITUS, SAMVATSARAS, SIGNS, VARAS, YOGAS } from '@/lib/astro/constants';
 import type { Profile } from '@/lib/types';
 import ChartView from './ChartView';
-import Kundli from './Kundli';
+import Sky from './Sky';
 import { AccountPage, AuthScreen } from './Account';
 import type { AuthPage } from './Account';
 import { cloud, device } from './backend';
@@ -60,7 +60,7 @@ function Welcome({ prefs, onSave }: { prefs: Prefs; onSave: (p: Partial<Profile>
   const [sky, setSky] = useState<Chart | null>(null);
   useEffect(() => { const [date, time] = new Date().toISOString().split('T'); api<Chart>('chart', { birth: { date, time: time.slice(0, 5), tz: 'UTC', lat: 23.1765, lon: 75.7885 }, settings: prefs }).then(setSky, () => {}); }, [prefs]);
   return <div className="welcome"><div><h1>Your full kundli, ready for any AI</h1><p>Enter the birth details to see every chart, dasha and yoga. Then ask ChatGPT, Claude or Gemini about it.</p><Editor onSave={onSave} brief /></div>
-    <aside>{sky && <><Kundli {...sky.vargas[1]} style={prefs.style} title="Now" sub="over Ujjain" degs={sky.planets.map(p => p.deg)} lagnaDeg={sky.lagna.deg} retro={sky.planets.map(p => p.retro)} /><p className="quiet">The sky at this moment, seen from Ujjain.</p></>}</aside></div>;
+    <aside>{sky ? <><Sky lons={sky.planets.map(p => p.lon)} asc={sky.lagna.lon} retro={sky.planets.map(p => p.retro)} label="The sky now over Ujjain" /><p className="quiet">The grahas where they are at this moment, seen from Ujjain. Those above the line are up in the sky.</p></> : <div className="sky" />}</aside></div>;
 }
 
 function List({ charts, user }: { charts: Profile[]; user: string | null }) {

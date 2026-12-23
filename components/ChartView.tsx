@@ -8,6 +8,7 @@ import { VARGAS } from '@/lib/astro/vargas';
 import type { Profile } from '@/lib/types';
 import AskAI from './AskAI';
 import Kundli from './Kundli';
+import Sky from './Sky';
 import { api, birthDay, birthTime, clock, day, dayClock, dms, today } from './lib';
 import type { Prefs } from './lib';
 
@@ -57,12 +58,12 @@ function Overview({ c, p, prefs, running, go }: { c: Chart; p: Profile; prefs: P
       <Kundli {...c.vargas[1]} style={prefs.style} title="Rashi" sub="D1" degs={degs} lagnaDeg={c.lagna.deg} retro={retro} />
       <Kundli {...c.vargas[9]} style={prefs.style} title="Navamsha" sub="D9" retro={retro} />
     </div>
-    <Facts rows={[
+    <div className="birth-sky"><figure><Sky lons={c.planets.map(x => x.lon)} asc={c.lagna.lon} retro={retro} label={`The sky when ${p.name} was born`} /><figcaption>The sky at birth. Grahas above the line had risen.</figcaption></figure><Facts rows={[
       ['Lagna', <>{SIGNS[c.lagna.sign]} {dms(c.lagna.deg)}<small>{star(c.lagna.nak, c.lagna.pada)}, lord {GRAHAS[SIGN_LORD[c.lagna.sign]]}</small></>],
       ['Chandra rashi', <>{SIGNS[b.sign]}<small>{star(b.nak, b.pada)}, lord {GRAHAS[VIM_LORDS[b.nak % 9]]}</small></>],
       ['Running dasha', running.length ? <button className="link" onClick={() => go(2)}>{running.map(x => GRAHAS[x.lord]).join(', ')}<small>until {day(running[running.length - 1].end, p.tz)}</small></button> : 'Beyond 120 years'],
       ['Birth tithi', <>{c.panchanga.tithi.paksha} {c.panchanga.tithi.name}<small>{VARAS[c.panchanga.vara]}</small></>],
-    ]} />
+    ]} /></div>
     <h2>Grahas</h2>
     <Table label="Graha positions" head={['Graha', 'Rashi', 'Degree', 'Nakshatra', 'House', 'Rules', 'Dignity', 'State', 'Aspects']}>
       {c.planets.map(x => <tr key={x.g}><th scope="row">{GRAHAS[x.g]}{x.g < 7 && <small> {GRAHAS_EN[x.g]}</small>}</th><td>{SIGNS[x.sign]}</td><td>{dms(x.deg)}</td><td>{star(x.nak, x.pada)} <small>{GRAHAS[x.nakLord]}</small></td><td>{x.house}{x.bhava !== x.house && <small> chalit {x.bhava}</small>}</td><td>{x.rules.join(', ') || '–'}</td>

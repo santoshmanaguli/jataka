@@ -15,8 +15,8 @@
     "test": "node --test --experimental-strip-types test/*.test.ts"
   },
   "dependencies": {
+    "@fontsource/michroma": "^5.3.1",
     "@fontsource/mukta": "^5.3.1",
-    "@fontsource/tiro-devanagari-sanskrit": "^5.3.1",
     "@kuntay/swisseph": "^0.2.2",
     "next": "^16.5.3",
     "pg": "^8.23.1",

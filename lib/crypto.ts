@@ -53,3 +53,8 @@ export function readSession(token?: string) {
   if (!same(mac('session', body), token.slice(i + 1)) || !(Number(exp) > Date.now())) return null;
   return { user: Buffer.from(user, 'base64url').toString(), matches: (auth: Auth) => same(made, version(auth.hash)) };
 }
+
+/** A key that can only read one person's charts, for their own backup sheet. */
+export const newBackupKey = (user: string) => `jataka_${Buffer.from(user).toString('base64url')}_${randomBytes(32).toString('hex')}`;
+export const hashBackupKey = (k: string) => sha('backup:' + k);
+export const backupKeyUser = (k: string) => { const m = /^jataka_([\w-]{4,44})_[0-9a-f]{64}$/.exec(k); return m ? Buffer.from(m[1], 'base64url').toString() : null; };

@@ -2,9 +2,10 @@ import { NextRequest, NextResponse } from 'next/server';
 import { computeChart, computeDay, computeTransits } from '@/lib/astro/chart';
 import { ashtakoota } from '@/lib/astro/match';
 import { caller, fairUse, originOf } from '@/lib/agent';
-import { SESSION_DAYS, counter, hashPassphrase, hashRecovery, newRecovery, newSession, readSession, salt, same } from '@/lib/crypto';
+import { SESSION_DAYS, backupKeyUser, counter, hashBackupKey, newBackupKey, hashPassphrase, hashRecovery, newRecovery, newSession, readSession, salt, same } from '@/lib/crypto';
 import { Fail, birth, need, profile, settings, text } from '@/lib/input';
 import { findPlaces } from '@/lib/places';
+import { backupRow } from '@/lib/backup';
 import { chartReport } from '@/lib/report';
 import { MAX_CHARTS, account, attempt, databaseWorks, forgive, storage } from '@/lib/store';
 import { choosePassphrase } from '@/lib/passphrase';
@@ -73,7 +74,7 @@ async function handle(req: NextRequest, path: string) {
   if (route === 'POST signup') {
     await limit('signup ' + who, 10);
     const u = username(body.username), pass = await choosePassphrase(body.passphrase, u), code = newRecovery(), s = salt();
-    const auth: Auth = { salt: s, hash: await hashPassphrase(pass, s), recovery: hashRecovery(code) };
+    const auth: Auth = { salt: s, hash: await hashPassphrase(pass, s), recovery: hashRecovery(code), backup: null };
     need(await account(u).create(auth), 'That username is taken. Choose another.', 409);
     return signedIn(u, auth, { recovery: code });
   }
@@ -91,11 +92,21 @@ async function handle(req: NextRequest, path: string) {
     await limit('reset ' + who, 10); await limit('reset of ' + u, 20);
     const mine = account(u), auth = await mine.auth(), pass = await choosePassphrase(body.passphrase, u), s = salt(), hash = await hashPassphrase(pass, s);
     need(auth?.recovery && same(hashRecovery(secret(body.code)), auth.recovery), 'The username or recovery code is not right.', 403);
-    const code = newRecovery(), next: Auth = { salt: s, hash, recovery: hashRecovery(code) }; // a code works once
+    const code = newRecovery(), next: Auth = { salt: s, hash, recovery: hashRecovery(code), backup: null }; // a code works once, and a reset also cuts off the backup key
     need(await mine.change(auth!, next), 'This account was just changed. Try again.', 409);
     return signedIn(u, next, { recovery: code });
   }
   if (route === 'POST logout') return signedOut();
+  if (route === 'GET backup') {
+    // Read-only, for the person's own Google Sheet. The key travels in a header, so it never lands in an access log.
+    const k = (req.headers.get('authorization') ?? '').replace(/^Bearer /, ''), u = backupKeyUser(k), mine = u && /^[a-z0-9][a-z0-9._-]{2,29}$/.test(u) ? account(u) : null;
+    await limit('backup ' + (mine ? u : who), 60);
+    const auth = await mine?.auth();
+    need(auth?.backup && same(hashBackupKey(k), auth.backup), 'This backup key is no longer valid. Make a new one in Jataka, on the Account page.', 403);
+    const charts = await mine!.list();
+    await mine!.copied(true);
+    return NextResponse.json({ charts: charts.map(backupRow) });
+  }
 
   const me = await signedInAs(req);
   need(me, 'Sign in to continue.', 401);
@@ -133,7 +144,14 @@ async function handle(req: NextRequest, path: string) {
       need(await mine.change(auth, { ...auth, recovery: hashRecovery(code) }), 'This account was just changed. Try again.', 409);
       return NextResponse.json({ recovery: code });
     }
-    case 'GET account': return NextResponse.json({ recovery: !!auth.recovery });
+    case 'GET account': return NextResponse.json({ recovery: !!auth.recovery, backup: auth.backup ? { last: await mine.copied() } : null });
+    case 'POST backup': {
+      if (body.off === true) { need(await mine.change(auth, { ...auth, backup: null }), 'This account was just changed. Try again.', 409); return NextResponse.json({ key: null }); }
+      await confirm();
+      const k = newBackupKey(user);
+      need(await mine.change(auth, { ...auth, backup: hashBackupKey(k) }), 'This account was just changed. Try again.', 409);
+      return NextResponse.json({ key: k });
+    }
     case 'POST close': await confirm(); await mine.destroy(); return signedOut();
   }
   throw new Fail(404, 'Not found.');

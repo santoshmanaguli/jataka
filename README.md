@@ -72,3 +72,7 @@ Charts saved earlier are encrypted the next time their owner signs in. Encryptio
 
 AGPL-3.0-or-later, as Swiss Ephemeris requires. Anyone who hosts a changed copy must offer its source.
 Place data: GeoNames, CC BY 4.0, bundled in `data/places.json`, with Open-Meteo search for smaller villages.
+
+## Google Sheet backup
+
+Account, Google Sheet backup, makes a script for your own Google Sheet. It copies every chart into the sheet each hour through `GET /api/backup`, using a key that can only read. Only a hash of the key is stored. Turning the backup off or resetting the passphrase cancels the key. If this site cannot be reached, the script leaves the sheet as it is, and charts you delete in Jataka stay in the sheet, marked as removed.
