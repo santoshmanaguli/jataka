@@ -89,6 +89,25 @@ const pgAccount = (person: string): Account => ({
   destroy: async () => { await q('delete from people where id=$1', [person]); },
 });
 
+/** Writes a person and a chart, reads them back, and undoes it all. */
+async function pgTest() {
+  await q('select 1');
+  const c = await pool!.connect();
+  try {
+    await c.query('begin');
+    await c.query("insert into people (id, salt, hash) values ('self-test', '-', '-') on conflict do nothing");
+    await c.query("insert into charts (person, id, data) values ('self-test', '00000000-0000-4000-8000-000000000000', '{}') on conflict do nothing");
+    return (await c.query("select data from charts where person = 'self-test'")).rows[0]?.data === '{}';
+  } finally { await c.query('rollback').catch(() => {}); c.release(); }
+}
+let tested: { at: number; ok: Promise<boolean> } | null = null;
+/** Whether saving works. Checked at most every ten minutes, so visitors cannot keep the database busy. */
+export function databaseWorks() {
+  if (storage() !== 'postgres') return Promise.resolve(null);
+  if (!tested || Date.now() - tested.at > 600000) tested = { at: Date.now(), ok: pgTest().catch(e => { console.error('database check failed', e instanceof Error ? e.message : ''); tested = null; return false; }) };
+  return tested.ok;
+}
+
 const kind = () => databaseUrl() ? 'postgres' : process.env.BLOB_READ_WRITE_TOKEN || process.env.BLOB_STORE_ID ? 'vercel-blob' : process.env.VERCEL ? null : 'file';
 /** Which storage accounts use; null when none is connected, and the app then saves on the device only. */
 export const storage = () => (canSign() ? kind() : null);

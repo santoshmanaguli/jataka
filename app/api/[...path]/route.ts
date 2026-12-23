@@ -6,7 +6,7 @@ import { SESSION_DAYS, hashPassphrase, newSession, salt, same, sessionUser } fro
 import { Fail, birth, need, profile, settings, text } from '@/lib/input';
 import { findPlaces } from '@/lib/places';
 import { chartReport } from '@/lib/report';
-import { MAX_CHARTS, account, storage } from '@/lib/store';
+import { MAX_CHARTS, account, databaseWorks, storage } from '@/lib/store';
 import type { Profile } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
@@ -45,7 +45,7 @@ async function handle(req: NextRequest, path: string) {
   switch (route) {
     case 'GET health': {
       const c = await computeChart({ date: '1947-08-15', time: '00:00', tz: 'Asia/Kolkata', lat: 28.6139, lon: 77.209 });
-      return NextResponse.json({ calculations: c.lagna.sign === 1 && c.planets[1].nak === 7, places: (await findPlaces('Sringeri')).length > 0, accounts: storage() ?? 'off' });
+      return NextResponse.json({ calculations: c.lagna.sign === 1 && c.planets[1].nak === 7, places: (await findPlaces('Sringeri')).length > 0, accounts: storage() ?? 'off', saving: await databaseWorks() });
     }
     case 'GET session': return NextResponse.json({ user: storage() ? user : null, accounts: !!storage() });
     case 'GET places': fairUse(who, 200); return NextResponse.json(await findPlaces(text(url.searchParams.get('q'), 80)));
