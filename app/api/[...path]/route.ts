@@ -1,101 +1,108 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { randomUUID } from 'node:crypto';
 import { computeChart, computeDay, computeTransits } from '@/lib/astro/chart';
 import { ashtakoota } from '@/lib/astro/match';
-import { SESSION_DAYS, hashPassphrase, newSession, salt, same, sha, validSession } from '@/lib/crypto';
-import { selfTest, store } from '@/lib/store';
+import { caller, fairUse, originOf } from '@/lib/agent';
+import { SESSION_DAYS, hashPassphrase, newSession, salt, same, sessionUser } from '@/lib/crypto';
 import { Fail, birth, need, profile, settings, text } from '@/lib/input';
+import { findPlaces } from '@/lib/places';
+import { chartReport } from '@/lib/report';
+import { MAX_CHARTS, account, storage } from '@/lib/store';
 import type { Profile } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
-const COOKIE = process.env.NODE_ENV === 'production' && process.env.VERCEL ? '__Host-jataka' : 'jataka';
-
-// Once a passphrase exists this stays true, so public routes stop touching storage.
-let ownerSet = false;
-const hasOwner = async () => (ownerSet ||= !!(await store().auth()));
+const COOKIE = process.env.VERCEL ? '__Host-jataka' : 'jataka';
 
 // Slows down guessing. Per server instance, on top of the deliberately slow passphrase hash.
 const tries = new Map<string, { n: number; until: number }>();
-function throttle(who: string) {
+function throttle(who: string, max: number) {
   const now = Date.now(), t = tries.get(who);
   if (tries.size > 5000) tries.clear();
-  if (t && t.until > now) { need(t.n < 8, 'Too many attempts. Wait 15 minutes and try again.', 429); t.n++; }
+  if (t && t.until > now) { need(t.n < max, 'Too many attempts. Wait 15 minutes and try again.', 429); t.n++; }
   else tries.set(who, { n: 1, until: now + 900000 });
 }
-
-function signedIn(res: NextResponse) {
-  res.cookies.set(COOKIE, newSession(), { httpOnly: true, secure: !!process.env.VERCEL, sameSite: 'strict', path: '/', maxAge: SESSION_DAYS * 86400 });
+function signedIn(user: string) {
+  const res = NextResponse.json({ user });
+  res.cookies.set(COOKIE, newSession(user), { httpOnly: true, secure: !!process.env.VERCEL, sameSite: 'strict', path: '/', maxAge: SESSION_DAYS * 86400 });
   return res;
 }
+function signedOut() {
+  const res = NextResponse.json({ user: null });
+  res.cookies.set(COOKIE, '', { httpOnly: true, secure: !!process.env.VERCEL, sameSite: 'strict', path: '/', maxAge: 0 });
+  return res;
+}
+const username = (v: unknown) => { const u = text(v, 40).toLowerCase(); need(/^[a-z0-9][a-z0-9._-]{2,29}$/.test(u), 'Usernames have 3 to 30 letters, digits, dots, dashes or underscores.'); return u; };
 
 async function handle(req: NextRequest, path: string) {
-  const url = req.nextUrl, route = `${req.method} ${path}`;
+  const url = req.nextUrl, route = `${req.method} ${path}`, who = caller(req.headers);
   if (req.method !== 'GET') {
     const origin = req.headers.get('origin');
     need(origin && new URL(origin).host === req.headers.get('host'), 'Request blocked.', 403);
     need(Number(req.headers.get('content-length') ?? 0) < 4_000_000, 'That file is too large.', 413);
   }
   const body: Record<string, any> = req.method === 'POST' ? await req.json().catch(() => ({})) : {};
-  const who = req.headers.get('x-forwarded-for')?.split(',')[0] ?? 'local';
+  const user = sessionUser(req.cookies.get(COOKIE)?.value);
 
-  if (route === 'GET health') {
-    const c = await computeChart({ date: '1947-08-15', time: '00:00', tz: 'Asia/Kolkata', lat: 28.6139, lon: 77.209 });
-    const calculations = c.lagna.sign === 1 && c.planets[1].nak === 7;
-    const s = store(), ready = await hasOwner();
-    const code = url.searchParams.get('code');
-    let writes: boolean | undefined;
-    if (code) { throttle(who); need(!ready && same(code, process.env.SETUP_CODE ?? randomUUID()), 'Not allowed.', 403); writes = await selfTest(); }
-    return NextResponse.json({ calculations, storage: s.kind, ready, ...(writes === undefined ? {} : { writes }) });
-  }
-  if (route === 'GET session') return NextResponse.json({ signedIn: validSession(req.cookies.get(COOKIE)?.value), ready: await hasOwner() });
-  if (route === 'POST setup') {
-    throttle(who);
-    const code = text(body.code, 100), pass = String(body.passphrase ?? ''), expected = process.env.SETUP_CODE;
-    need(expected && same(code, expected), 'That setup code is not right.', 403);
-    const auth = await store().auth();
-    need(auth?.usedCode !== sha(code), 'This setup code has already been used. Set a new SETUP_CODE in Vercel to reset the passphrase.', 403);
-    need(pass.length >= 10, 'Use at least 10 characters.');
-    const s = salt();
-    await store().setAuth({ salt: s, hash: await hashPassphrase(pass, s), usedCode: sha(code) });
-    return signedIn(NextResponse.json({ ok: true }));
-  }
-  if (route === 'POST login') {
-    throttle(who);
-    const auth = await store().auth();
-    need(auth, 'Set your passphrase first.', 409);
-    need(same(await hashPassphrase(String(body.passphrase ?? '').slice(0, 200), auth!.salt), auth!.hash), 'That passphrase is not right.', 401);
-    tries.delete(who);
-    return signedIn(NextResponse.json({ ok: true }));
-  }
-  if (route === 'POST logout') { const r = NextResponse.json({ ok: true }); r.cookies.set(COOKIE, '', { path: '/', maxAge: 0, secure: !!process.env.VERCEL }); return r; }
-
-  need(validSession(req.cookies.get(COOKIE)?.value), 'Sign in to continue.', 401);
   switch (route) {
-    case 'GET charts': return NextResponse.json((await store().list()).sort((a, b) => a.name.localeCompare(b.name)));
-    case 'POST charts': { const p = await profile(body); await store().save([p]); return NextResponse.json(p); }
-    case 'DELETE charts': { const id = url.searchParams.get('id') ?? ''; need(/^[0-9a-f-]{36}$/.test(id), 'Chart not found.', 404); await store().remove(id); return NextResponse.json({ ok: true }); }
-    case 'POST restore': {
-      need(Array.isArray(body.charts) && body.charts.length <= 2000, 'That is not a backup file from this app.');
-      const list: Profile[] = [];
-      for (const c of body.charts) list.push(await profile(c ?? {}));
-      if (list.length) await store().save(list);
-      return NextResponse.json({ restored: list.length });
+    case 'GET health': {
+      const c = await computeChart({ date: '1947-08-15', time: '00:00', tz: 'Asia/Kolkata', lat: 28.6139, lon: 77.209 });
+      return NextResponse.json({ calculations: c.lagna.sign === 1 && c.planets[1].nak === 7, places: (await findPlaces('Sringeri')).length > 0, accounts: storage() ?? 'off' });
     }
-    case 'POST chart': return NextResponse.json(await computeChart(birth(body.birth ?? {}), settings(body.settings)));
-    case 'POST transits': { const jd = Number(body.jd); need(jd > 2305000 && jd < 2597000, 'Choose a date between 1600 and 2398.'); return NextResponse.json(await computeTransits(jd, settings(body.settings))); }
-    case 'POST day': { const b = birth({ ...body, time: '12:00' }); return NextResponse.json(await computeDay(b.date, b, settings(body.settings))); }
+    case 'GET session': return NextResponse.json({ user: storage() ? user : null, accounts: !!storage() });
+    case 'GET places': fairUse(who, 200); return NextResponse.json(await findPlaces(text(url.searchParams.get('q'), 80)));
+    case 'POST chart': fairUse(who); return NextResponse.json(await computeChart(birth(body.birth ?? {}), settings(body.settings)));
+    case 'POST profile': fairUse(who, 200); return NextResponse.json(await profile(body));
+    case 'POST transits': { fairUse(who); const jd = Number(body.jd); need(jd > 2305000 && jd < 2597000, 'Choose a date between 1600 and 2398.'); return NextResponse.json(await computeTransits(jd, settings(body.settings))); }
+    case 'POST day': { fairUse(who); const b = birth({ ...body, time: '12:00' }); return NextResponse.json(await computeDay(b.date, b, settings(body.settings))); }
     case 'POST match': {
+      fairUse(who);
       const [b, g] = [await computeChart(birth(body.bride ?? {}), settings(body.settings)), await computeChart(birth(body.groom ?? {}), settings(body.settings))];
       return NextResponse.json({ ...ashtakoota(b.planets[1].lon, g.planets[1].lon), bride: { mangal: b.mangal }, groom: { mangal: g.mangal } });
     }
-    case 'GET places': {
-      const name = text(url.searchParams.get('q'), 80);
-      if (name.length < 2) return NextResponse.json([]);
-      const r = await fetch(`https://geocoding-api.open-meteo.com/v1/search?count=10&language=en&name=${encodeURIComponent(name)}`, { signal: AbortSignal.timeout(6000) }).catch(() => null);
-      need(r?.ok, 'Place search is unavailable. Enter the coordinates instead.', 502);
-      const found = ((await r!.json()).results ?? []) as Record<string, any>[];
-      return NextResponse.json(found.map(p => ({ name: [p.name, p.admin2, p.admin1, p.country].filter((x, i, a) => x && a.indexOf(x) === i).join(', '), lat: p.latitude, lon: p.longitude, tz: p.timezone })));
+    case 'POST report': {
+      fairUse(who);
+      const b = birth(body.birth ?? {}), s = settings(body.settings), c = await computeChart(b, s);
+      return NextResponse.json({ text: chartReport(b, c, await computeTransits(Date.now() / 86400000 + 2440587.5, s), { place: text(body.birth?.place, 120) || 'the given coordinates' }, originOf(req)) });
     }
+  }
+
+  need(storage(), 'Accounts are not switched on yet. Your charts are saved on this device.', 503);
+  if (route === 'POST signup') {
+    throttle('signup ' + who, 5);
+    const u = username(body.username), pass = String(body.passphrase ?? '');
+    need(pass.length >= 10 && pass.length <= 200, 'Use a passphrase of at least 10 characters.');
+    const s = salt();
+    need(await account(u).create({ salt: s, hash: await hashPassphrase(pass, s) }), 'That username is taken. Choose another.', 409);
+    return signedIn(u);
+  }
+  if (route === 'POST login') {
+    throttle('login ' + who, 10);
+    const u = username(body.username); throttle('user ' + u, 20);
+    const auth = await account(u).auth(), given = await hashPassphrase(String(body.passphrase ?? '').slice(0, 200), auth?.salt ?? 'nobody');
+    need(auth && same(given, auth.hash), 'The username or passphrase is not right.', 401);
+    tries.delete('login ' + who); tries.delete('user ' + u);
+    return signedIn(u);
+  }
+  if (route === 'POST logout') return signedOut();
+
+  need(user, 'Sign in to continue.', 401);
+  const mine = account(user!);
+  const save = async (list: Profile[]) => {
+    const have = new Set((await mine.list()).map(c => c.id));
+    need(have.size + list.filter(p => !have.has(p.id)).length <= MAX_CHARTS, `An account holds up to ${MAX_CHARTS} charts.`);
+    if (list.length) await mine.save(list);
+  };
+  switch (route) {
+    case 'GET charts': return NextResponse.json(await mine.list());
+    case 'POST charts': { const p = await profile(body); await save([p]); return NextResponse.json(p); }
+    case 'DELETE charts': { const id = url.searchParams.get('id') ?? ''; need(/^[0-9a-f-]{36}$/.test(id), 'Chart not found.', 404); await mine.remove(id); return NextResponse.json({ ok: true }); }
+    case 'POST restore': {
+      need(Array.isArray(body.charts) && body.charts.length <= MAX_CHARTS, 'That is not a backup file from this app.');
+      const byId = new Map<string, Profile>();
+      for (const c of body.charts) { const p = await profile(c ?? {}); byId.set(p.id, p); }
+      await save([...byId.values()]);
+      return NextResponse.json({ restored: byId.size });
+    }
+    case 'DELETE account': await mine.destroy(); return signedOut();
   }
   throw new Fail(404, 'Not found.');
 }

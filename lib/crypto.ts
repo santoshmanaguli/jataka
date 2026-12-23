@@ -23,13 +23,14 @@ export const hashPassphrase = (p: string, s: string) => new Promise<string>((ok,
 
 const sign = (s: string) => createHmac('sha256', key('session')).update(s).digest('base64url');
 export const SESSION_DAYS = 30;
-export function newSession() {
-  const body = `${Date.now() + SESSION_DAYS * 86400000}.${randomBytes(9).toString('base64url')}`;
+export function newSession(user: string) {
+  const body = `${Date.now() + SESSION_DAYS * 86400000}.${Buffer.from(user).toString('base64url')}.${randomBytes(9).toString('base64url')}`;
   return `${body}.${sign(body)}`;
 }
-export function validSession(token?: string) {
+/** The signed-in username, or null. */
+export function sessionUser(token?: string) {
   const i = token?.lastIndexOf('.') ?? -1;
-  if (!token || i < 0) return false;
-  const body = token.slice(0, i);
-  return same(sign(body), token.slice(i + 1)) && Number(body.split('.')[0]) > Date.now();
+  if (!token || i < 0 || !process.env.APP_SECRET) return null;
+  const body = token.slice(0, i), [exp, user] = body.split('.');
+  return same(sign(body), token.slice(i + 1)) && Number(exp) > Date.now() ? Buffer.from(user, 'base64url').toString() : null;
 }

@@ -6,11 +6,13 @@ import { YOGINIS, YOGINI_LORDS, msToJd, vimSub, vimshottari, yogini, yoginiSub }
 import type { Period } from '@/lib/astro/dashas';
 import { VARGAS } from '@/lib/astro/vargas';
 import type { Profile } from '@/lib/types';
+import AskAI from './AskAI';
 import Kundli from './Kundli';
 import { api, birthDay, birthTime, clock, day, dayClock, dms, today } from './lib';
 import type { Prefs } from './lib';
 
-export const TABS = ['Overview', 'Divisional charts', 'Dasha', 'Strength', 'Yogas and doshas', 'Transits', 'Jaimini', 'Birth panchanga', 'Notes'] as const;
+export const TABS = ['Overview', 'Divisional charts', 'Dasha', 'Strength', 'Yogas and doshas', 'Transits', 'Jaimini', 'Birth panchanga', 'Notes', 'Ask AI'] as const;
+const ORDER_OF_TABS = [0, 9, 1, 2, 3, 4, 5, 6, 7, 8];
 export default function ChartView({ p, prefs, tab, go, onEdit, onSave }: { p: Profile; prefs: Prefs; tab: number; go: (t: number) => void; onEdit: () => void; onSave: (p: Profile) => Promise<void> }) {
   const [c, setC] = useState<Chart | null>(null), [err, setErr] = useState('');
   useEffect(() => {
@@ -24,12 +26,13 @@ export default function ChartView({ p, prefs, tab, go, onEdit, onSave }: { p: Pr
     <header className="page-head">
       <div><h1>{p.name}</h1>
         <p>{birthDay(p.date)}, {birthTime(p.time)}{p.place && `, ${p.place}`}</p></div>
-      <button onClick={onEdit}>Edit details</button>
+      <div className="row"><button className="primary" onClick={() => go(9)}>Ask AI</button><button onClick={onEdit}>Edit details</button></div>
     </header>
-    <nav className="tabs" aria-label="Chart sections">{TABS.map((t, i) => <button key={t} aria-current={i === tab ? 'page' : undefined} onClick={() => go(i)}>{t}</button>)}</nav>
+    <nav className="tabs" aria-label="Chart sections">{ORDER_OF_TABS.map(i => <button key={i} aria-current={i === tab ? 'page' : undefined} onClick={() => go(i)}>{TABS[i]}</button>)}</nav>
     {err && <p className="error" role="alert">{err}</p>}
-    {!c && !err && <p className="quiet">Calculating the chart…</p>}
-    {c && <div className="tab-body">
+    {!c && !err && tab !== 9 && <p className="quiet">Calculating the chart…</p>}
+    {tab === 9 && <div className="tab-body"><AskAI p={p} prefs={prefs} /></div>}
+    {c && tab !== 9 && <div className="tab-body">
       {tab === 0 && <Overview c={c} p={p} prefs={prefs} running={running} go={go} />}
       {tab === 1 && <Vargas c={c} prefs={prefs} />}
       {tab === 2 && <Dasha c={c} tz={p.tz} now={now} />}

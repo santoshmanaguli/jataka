@@ -1,7 +1,7 @@
 'use client';
 import { jdToMs } from '@/lib/astro/dashas';
 
-export { api, managed, saveFile } from './backend';
+export { api, saveFile } from './backend';
 export type Prefs = { style: 'south' | 'north'; ayanamsa: 'lahiri' | 'pushya' | 'kp' | 'raman'; node: 'mean' | 'true' };
 export const DEFAULT_PREFS: Prefs = { style: 'south', ayanamsa: 'lahiri', node: 'mean' };
 

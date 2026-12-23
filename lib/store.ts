@@ -1,21 +1,24 @@
-import { BlobPreconditionFailedError, get, put } from '@vercel/blob';
+import { BlobPreconditionFailedError, del, get, put } from '@vercel/blob';
 import pg from 'pg';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { open, seal } from './crypto.ts';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { open, seal, sha } from './crypto.ts';
 import type { Auth, Profile } from './types.ts';
 
-export interface Store {
-  kind: string;
+export const MAX_CHARTS = 1000;
+/** One person's account: how they sign in, and their charts. */
+export interface Account {
   auth(): Promise<Auth | null>;
-  setAuth(a: Auth): Promise<void>;
+  /** False when the username is already taken. */
+  create(a: Auth): Promise<boolean>;
   list(): Promise<Profile[]>;
   save(p: Profile[]): Promise<void>;
   remove(id: string): Promise<void>;
+  destroy(): Promise<void>;
 }
 
-// ---- One encrypted document (Vercel Blob, or a local file in development) ----
-type Vault = { auth: Auth | null; charts: Profile[] };
-type Doc = { read(): Promise<{ text: string; tag: string } | null>; write(text: string, tag: string | null): Promise<boolean> };
+// ---- One encrypted document per person (Vercel Blob, or a local file in development) ----
+type Vault = { auth: Auth; charts: Profile[] };
+type Doc = { read(): Promise<{ text: string; tag: string } | null>; write(text: string, tag: string | null): Promise<boolean>; erase(): Promise<void> };
 
 const blobDoc = (path: string): Doc => ({
   async read() {
@@ -28,75 +31,71 @@ const blobDoc = (path: string): Doc => ({
       await put(path, text, { access: 'private', contentType: 'text/plain', addRandomSuffix: false, ...(tag ? { ifMatch: tag } : { allowOverwrite: false }) });
       return true;
     } catch (e) {
-      if (e instanceof BlobPreconditionFailedError) return false;
+      if (e instanceof BlobPreconditionFailedError || (!tag && (await this.read()))) return false;
       throw e;
     }
   },
+  erase: () => del(path),
 });
 const fileDoc = (path: string): Doc => ({
-  read: async () => readFile(path, 'utf8').then(text => ({ text, tag: '' }), () => null),
-  write: async text => { await mkdir('.data', { recursive: true }); await writeFile(path, text); return true; },
+  read: async () => readFile(path, 'utf8').then(text => ({ text, tag: 'x' }), () => null),
+  write: async (text, tag) => { await mkdir('.data', { recursive: true }); return writeFile(path, text, { flag: tag ? 'w' : 'wx' }).then(() => true, () => false); },
+  erase: () => rm(path, { force: true }),
 });
 
-export function vaultStore(kind: string, doc: Doc): Store {
+function vaultAccount(doc: Doc): Account {
   const load = async () => {
     const r = await doc.read();
-    return { tag: r?.tag ?? null, vault: r ? (JSON.parse(open(r.text)) as Vault) : { auth: null, charts: [] } };
+    return r && { tag: r.tag, vault: JSON.parse(open(r.text)) as Vault };
   };
   // Optimistic concurrency: re-read and retry if another device saved in between.
   const change = async (fn: (v: Vault) => void) => {
     for (let i = 0; i < 5; i++) {
-      const { tag, vault } = await load();
-      fn(vault);
-      if (await doc.write(seal(JSON.stringify(vault)), tag)) return;
+      const r = await load();
+      if (!r) throw new Error('Account not found');
+      fn(r.vault);
+      if (await doc.write(seal(JSON.stringify(r.vault)), r.tag)) return;
     }
     throw new Error('Storage is busy');
   };
   return {
-    kind,
-    auth: async () => (await load()).vault.auth,
-    setAuth: a => change(v => { v.auth = a; }),
-    list: async () => (await load()).vault.charts,
+    auth: async () => (await load())?.vault.auth ?? null,
+    create: auth => doc.write(seal(JSON.stringify({ auth, charts: [] } satisfies Vault)), null),
+    list: async () => (await load())?.vault.charts ?? [],
     save: ps => change(v => { const ids = new Set(ps.map(p => p.id)); v.charts = [...v.charts.filter(c => !ids.has(c.id)), ...ps]; }),
     remove: id => change(v => { v.charts = v.charts.filter(c => c.id !== id); }),
+    destroy: () => doc.erase(),
   };
 }
 
 // ---- Postgres (Neon, Supabase, RDS…): used when DATABASE_URL is set ----
-function pgStore(url: string): Store {
-  const pool = new pg.Pool({ connectionString: url, max: 3 });
-  let ready: Promise<unknown> | null = null;
-  const q = async (sql: string, args: unknown[] = []) => {
-    ready ??= pool.query(`create table if not exists owner (id int primary key default 1 check (id = 1), salt text not null, hash text not null, used_code text not null);
-      create table if not exists charts (id uuid primary key, name text not null, data text not null, updated timestamptz not null default now());`);
-    try { await ready; } catch (e) { ready = null; throw e; }
-    return (await pool.query(sql, args)).rows;
-  };
-  return {
-    kind: 'postgres',
-    auth: async () => { const [r] = await q('select salt, hash, used_code from owner'); return r ? { salt: r.salt, hash: r.hash, usedCode: r.used_code } : null; },
-    setAuth: async a => { await q('insert into owner (salt, hash, used_code) values ($1,$2,$3) on conflict (id) do update set salt=$1, hash=$2, used_code=$3', [a.salt, a.hash, a.usedCode]); },
-    list: async () => (await q('select data from charts')).map(r => JSON.parse(open(r.data))),
-    save: async ps => { for (const p of ps) await q('insert into charts (id, name, data) values ($1,$2,$3) on conflict (id) do update set name=$2, data=$3, updated=now()', [p.id, seal(p.name), seal(JSON.stringify(p))]); },
-    remove: async id => { await q('delete from charts where id=$1', [id]); },
-  };
+let pool: pg.Pool | null = null, ready: Promise<unknown> | null = null;
+async function q(sql: string, args: unknown[] = []) {
+  pool ??= new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 3 });
+  ready ??= pool.query(`create table if not exists people (id text primary key, salt text not null, hash text not null, created timestamptz not null default now());
+    create table if not exists charts (person text not null references people(id) on delete cascade, id uuid not null, data text not null, updated timestamptz not null default now(), primary key (person, id));`);
+  try { await ready; } catch (e) { ready = null; throw e; }
+  return pool.query(sql, args);
 }
+const pgAccount = (person: string): Account => ({
+  auth: async () => (await q('select salt, hash from people where id=$1', [person])).rows[0] ?? null,
+  create: async a => (await q('insert into people (id, salt, hash) values ($1,$2,$3) on conflict do nothing', [person, a.salt, a.hash])).rowCount === 1,
+  list: async () => (await q('select data from charts where person=$1', [person])).rows.map(r => JSON.parse(open(r.data))),
+  save: async ps => {
+    await q(`insert into charts (person, id, data) select $1, * from unnest($2::uuid[], $3::text[]) on conflict (person, id) do update set data=excluded.data, updated=now()`,
+      [person, ps.map(p => p.id), ps.map(p => seal(JSON.stringify(p)))]);
+  },
+  remove: async id => { await q('delete from charts where person=$1 and id=$2', [person, id]); },
+  destroy: async () => { await q('delete from people where id=$1', [person]); },
+});
 
-let current: Store | null = null;
-export function store(): Store {
-  if (current) return current;
-  if (process.env.DATABASE_URL) current = pgStore(process.env.DATABASE_URL);
-  else if (process.env.BLOB_READ_WRITE_TOKEN || process.env.BLOB_STORE_ID) current = vaultStore('vercel-blob', blobDoc('vault'));
-  else if (process.env.VERCEL) throw new Error('No storage is connected');
-  else current = vaultStore('file', fileDoc('.data/vault'));
-  return current;
-}
-/** Writes and reads back a throwaway document, to prove storage works before first use. */
-export async function selfTest() {
-  const s = process.env.DATABASE_URL || !process.env.VERCEL ? store() : vaultStore('vercel-blob', blobDoc('selftest'));
-  const id = '00000000-0000-4000-8000-000000000000', name = 'test ' + Date.now();
-  await s.save([{ id, name } as Profile]);
-  const back = (await s.list()).find(c => c.id === id)?.name === name;
-  await s.remove(id);
-  return back && !(await s.list()).some(c => c.id === id);
+const kind = () => process.env.DATABASE_URL ? 'postgres' : process.env.BLOB_READ_WRITE_TOKEN || process.env.BLOB_STORE_ID ? 'vercel-blob' : process.env.VERCEL ? null : 'file';
+/** Which storage accounts use; null when none is connected, and the app then saves on the device only. */
+export const storage = () => (process.env.APP_SECRET ? kind() : null);
+export function account(username: string): Account {
+  const person = sha('person:' + username), k = storage();
+  if (k === 'postgres') return pgAccount(person);
+  if (k === 'vercel-blob') return vaultAccount(blobDoc('people/' + person));
+  if (k === 'file') return vaultAccount(fileDoc('.data/' + person));
+  throw new Error('No storage is connected');
 }

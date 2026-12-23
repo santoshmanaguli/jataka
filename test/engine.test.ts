@@ -35,3 +35,11 @@ test('Historical Indian war time is honoured', () => {
   assert.equal(zoneOffset(Date.UTC(1943, 5, 1), 'Asia/Kolkata'), 6.5);
   assert.equal(zoneOffset(Date.UTC(1998, 9, 5), 'Asia/Kolkata'), 5.5);
 });
+test('Report for AI carries the key facts', async () => {
+  const { chartReport, dashaLines } = await import('../lib/report.ts'); const { computeTransits } = await import('../lib/astro/chart.ts');
+  const b = { date: '1947-08-15', time: '00:00', tz: 'Asia/Kolkata', lat: 28.6139, lon: 77.209 }, t = await computeTransits(2461398.5);
+  const r = chartReport(b, india, t, { place: 'New Delhi' }, 'https://example.org');
+  for (const s of ['Lagna (ascendant): Taurus', 'Pushya', 'D60 Shashtyamsha', 'Mahadasha', 'Sade Sati']) assert.ok(r.includes(s), s);
+  assert.ok(!/undefined|NaN|\[object/.test(r)); assert.ok(r.length < 30000);
+  assert.ok(dashaLines(india.planets[1].lon, india.jd, 2461398, 2461763, 3, b.tz).length > 1);
+});
