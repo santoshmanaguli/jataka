@@ -1,0 +1,32 @@
+{
+  "name": "kundli",
+  "version": "1.0.0",
+  "private": true,
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
+  "engines": {
+    "node": "22.x"
+  },
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "test": "node --test --experimental-strip-types test/*.test.ts"
+  },
+  "dependencies": {
+    "@fontsource/mukta": "^5.3.1",
+    "@fontsource/tiro-devanagari-sanskrit": "^5.3.1",
+    "@kuntay/swisseph": "^0.2.2",
+    "@vercel/blob": "^3.0.1",
+    "next": "^16.5.3",
+    "pg": "^8.23.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/pg": "^8.23.1",
+    "@types/react": "^19.3.4",
+    "typescript": "^7.1.2"
+  }
+}

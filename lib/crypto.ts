@@ -1,0 +1,35 @@
+import { createCipheriv, createDecipheriv, createHash, createHmac, hkdfSync, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
+
+function key(purpose: string) {
+  const secret = process.env.APP_SECRET;
+  if (!secret || secret.length < 32) throw new Error('APP_SECRET is missing or too short');
+  return Buffer.from(hkdfSync('sha256', secret, 'jataka', purpose, 32));
+}
+export function seal(text: string) {
+  const iv = randomBytes(12), c = createCipheriv('aes-256-gcm', key('storage'), iv);
+  const body = Buffer.concat([c.update(text, 'utf8'), c.final()]);
+  return Buffer.concat([iv, c.getAuthTag(), body]).toString('base64');
+}
+export function open(sealed: string) {
+  const b = Buffer.from(sealed, 'base64'), d = createDecipheriv('aes-256-gcm', key('storage'), b.subarray(0, 12));
+  d.setAuthTag(b.subarray(12, 28));
+  return Buffer.concat([d.update(b.subarray(28)), d.final()]).toString('utf8');
+}
+export const sha = (s: string) => createHash('sha256').update(s).digest('hex');
+export const same = (a: string, b: string) => timingSafeEqual(Buffer.from(sha(a)), Buffer.from(sha(b)));
+export const salt = () => randomBytes(16).toString('hex');
+export const hashPassphrase = (p: string, s: string) => new Promise<string>((ok, no) =>
+  scrypt(p.normalize('NFKC'), s, 32, { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 }, (e, k) => (e ? no(e) : ok(k.toString('hex')))));
+
+const sign = (s: string) => createHmac('sha256', key('session')).update(s).digest('base64url');
+export const SESSION_DAYS = 30;
+export function newSession() {
+  const body = `${Date.now() + SESSION_DAYS * 86400000}.${randomBytes(9).toString('base64url')}`;
+  return `${body}.${sign(body)}`;
+}
+export function validSession(token?: string) {
+  const i = token?.lastIndexOf('.') ?? -1;
+  if (!token || i < 0) return false;
+  const body = token.slice(0, i);
+  return same(sign(body), token.slice(i + 1)) && Number(body.split('.')[0]) > Date.now();
+}
