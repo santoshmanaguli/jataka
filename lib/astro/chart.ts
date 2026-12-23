@@ -92,6 +92,11 @@ export async function computeChart(birth: Birth, settings: Settings = DEFAULT_SE
     shani: shaniPeriods(e, moonSign, jd, 90), waxing,
   };
 }
+/** Just what the list of charts shows; a small part of the work of a full chart. */
+export async function chartSummary(b: Birth) {
+  const { jd } = toJd(b.date, b.time, b.tz, b.offset), e = await ephemeris(), moon = e.graha(jd, 1).lon;
+  return { lagna: signOf(e.houses(jd, b.lat, b.lon).asc), moon: signOf(moon), nak: nakOf(moon), pada: padaOf(moon) };
+}
 const norm12 = (x: number) => ((x % 12) + 12) % 12;
 export type Chart = Awaited<ReturnType<typeof computeChart>>;
 

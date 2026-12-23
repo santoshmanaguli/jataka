@@ -6,7 +6,9 @@ import { MASAS, NAKSHATRAS, RITUS, SAMVATSARAS, SIGNS, VARAS, YOGAS } from '@/li
 import type { Profile } from '@/lib/types';
 import ChartView from './ChartView';
 import Kundli from './Kundli';
-import { clearDevice, cloud, device } from './backend';
+import { AccountPage, AuthScreen } from './Account';
+import type { AuthPage } from './Account';
+import { cloud, device } from './backend';
 import { DEFAULT_PREFS, api, saveFile, birthDay, birthTime, clock, dayClock, today } from './lib';
 import type { Prefs } from './lib';
 
@@ -21,7 +23,7 @@ export default function App() {
   useEffect(() => {
     setPrefs(read('jataka-prefs', DEFAULT_PREFS));
     const hash = () => { setRoute((location.hash.match(/^#([a-z]+)(?:-([0-9a-f-]{36}))?(?:-(\d))?$/) ?? []).slice(1)); window.scrollTo(0, 0); };
-    const out = () => setWho(w => ({ accounts: w?.accounts ?? true, user: null }));
+    const out = () => { setWho(w => ({ accounts: w?.accounts ?? true, user: null })); location.hash = 'signin'; };
     hash(); addEventListener('hashchange', hash); addEventListener('signed-out', out);
     // Without a connection to accounts, the app still works with the charts on this device.
     api<{ user: string | null; accounts: boolean }>('session').then(setWho, () => setWho({ user: null, accounts: false }));
@@ -35,16 +37,19 @@ export default function App() {
   const [page, id, tab] = route, current = charts?.find(c => c.id === id);
   return <div className="shell">
     <header className="bar"><a className="brand" href="#charts">Jataka</a>
-      <nav aria-label="Main">{[['charts', 'Charts'], ['match', 'Match'], ['day', 'Panchanga'], ['options', 'Settings']].map(([h, t]) => <a key={h} href={'#' + h} aria-current={(page ?? 'charts') === h || (h === 'charts' && ['c', 'new', 'edit'].includes(page)) ? 'page' : undefined}>{t}</a>)}</nav></header>
+      <nav aria-label="Main">{[['charts', 'Charts'], ['match', 'Match'], ['day', 'Panchanga'], ['options', 'Settings']].map(([h, t]) => <a key={h} href={'#' + h} aria-current={(page ?? 'charts') === h || (h === 'charts' && ['c', 'new', 'edit'].includes(page)) ? 'page' : undefined}>{t}</a>)}</nav>
+      {who?.accounts && (who.user ? <a className="me" href="#account" aria-current={page === 'account' ? 'page' : undefined}>{who.user}</a> : <a className="me button" href="#signin">Sign in</a>)}</header>
     <main>
       {err && <p className="error" role="alert">{err} <button className="link" onClick={load}>Try again</button></p>}
-      {page === 'day' ? <DayView prefs={prefs} />
+      {who?.accounts && !who.user && ['signin', 'signup', 'reset'].includes(page) ? <AuthScreen key={page} page={page as AuthPage} onDone={user => { setWho({ accounts: true, user }); device.list().then(l => go(l.length ? 'account' : '')); }} />
+        : who?.user && page === 'account' ? <AccountPage user={who.user} onUser={user => { setWho({ accounts: true, user }); go(user ? 'account' : ''); }} reload={load} />
+        : page === 'day' ? <DayView prefs={prefs} />
         : !charts || !who ? !err && <p className="quiet">Opening…</p>
         : page === 'new' ? <><header className="page-head"><h1>Add a chart</h1></header><Editor onSave={async p => { const s = await save(p); go('c-' + s.id); }} onCancel={() => go('')} /></>
         : page === 'edit' && current ? <><header className="page-head"><h1>Edit details</h1></header><Editor key={id} p={current} onSave={async p => { await save(p); go('c-' + id); }} onCancel={() => go('c-' + id)} onDelete={async () => { await shelf.remove(id); setCharts(charts.filter(c => c.id !== id)); go(''); }} /></>
         : page === 'c' && current ? <ChartView key={id} p={current} prefs={prefs} tab={Number(tab) || 0} go={t => go(`c-${id}-${t}`)} onEdit={() => go('edit-' + id)} onSave={async p => { await save(p); }} />
         : page === 'match' ? <Match charts={charts} prefs={prefs} />
-        : page === 'options' ? <Settings prefs={prefs} set={p => { setPrefs(p); write('jataka-prefs', p); }} charts={charts} reload={load} who={who} setUser={user => setWho({ accounts: true, user })} restore={shelf.restore} />
+        : page === 'options' ? <Settings prefs={prefs} set={p => { setPrefs(p); write('jataka-prefs', p); }} charts={charts} reload={load} who={who} restore={shelf.restore} />
         : page === 'c' || page === 'edit' ? <p>This chart isn’t saved here. <a href="#charts">See all charts</a></p>
         : charts.length ? <List charts={charts} user={who.user} /> : <Welcome prefs={prefs} onSave={async p => { const s = await save(p); go('c-' + s.id); }} />}
     </main>
@@ -68,7 +73,7 @@ function List({ charts, user }: { charts: Profile[]; user: string | null }) {
     <ul className="ledger">{shown.map(c => <li key={c.id}><a href={'#c-' + c.id}><span className="l-name">{c.name}{c.group && <small>{c.group}</small>}</span>
       <span>{c.summary && <>{NAKSHATRAS[c.summary.nak]} {c.summary.pada}<small>{SIGNS[c.summary.moon]} rashi, {SIGNS[c.summary.lagna]} lagna</small></>}</span><span>{birthDay(c.date)}, {birthTime(c.time)}<small>{c.place}</small></span></a></li>)}</ul>
     {!shown.length && <p className="quiet">No chart matches that search.</p>}
-    <p className="quiet after">{user ? `Saved in your account, ${user}.` : <>Saved in this browser only. <a href="#options">Back up or sync</a></>}</p></>;
+    <p className="quiet after">{user ? `Saved in your account, ${user}.` : <>Saved in this browser only. <a href="#signup">Create an account</a> to keep them everywhere, or <a href="#options">download a backup</a>.</>}</p></>;
 }
 
 function PlaceField({ value, onPick, onText }: { value: string; onPick: (p: Place) => void; onText?: (t: string) => void }) {
@@ -144,7 +149,7 @@ function DayView({ prefs }: { prefs: Prefs }) {
       <p className="quiet">Tithi, nakshatra, yoga and karana are those at sunrise. Abhijit is traditionally avoided on Wednesday.</p></>}</>;
 }
 
-function Settings({ prefs, set, charts, reload, who, setUser, restore: put }: { prefs: Prefs; set: (p: Prefs) => void; charts: Profile[]; reload: () => void; who: { user: string | null; accounts: boolean }; setUser: (u: string | null) => void; restore: (charts: unknown) => Promise<{ restored: number }> }) {
+function Settings({ prefs, set, charts, reload, who, restore: put }: { prefs: Prefs; set: (p: Prefs) => void; charts: Profile[]; reload: () => void; who: { user: string | null; accounts: boolean }; restore: (charts: unknown) => Promise<{ restored: number }> }) {
   const [msg, setMsg] = useState('');
   const backup = async () => { try { await saveFile(`jataka-backup-${today()}.json`, JSON.stringify({ app: 'jataka', saved: new Date().toISOString(), charts }, null, 1)); setMsg('Backup saved. The file is not encrypted, so keep it somewhere private.'); } catch { setMsg('The backup was not saved.'); } };
   const restore = async (f?: File) => { if (!f) return; setMsg('Restoring…'); try { const j = JSON.parse(await f.text()); const r = await put(j.charts); setMsg(`${r.restored} charts restored`); reload(); } catch (e) { setMsg(e instanceof SyntaxError ? 'That is not a backup file from this app.' : (e as Error).message); } };
@@ -155,23 +160,5 @@ function Settings({ prefs, set, charts, reload, who, setUser, restore: put }: { 
       <label className="field">Rahu and Ketu<select value={prefs.node} onChange={e => set({ ...prefs, node: e.target.value as Prefs['node'] })}><option value="mean">Mean nodes</option><option value="true">True nodes</option></select></label></div>
     <h2>Backup</h2><p>Download every chart as one file now and then. You can restore it here at any time; charts with the same identity are replaced.</p>
     <div className="row"><button onClick={backup} disabled={!charts.length}>Download backup</button><label className="button">Restore from backup<input type="file" accept="application/json,.json" className="sr" onChange={e => { restore(e.target.files?.[0]); e.target.value = ''; }} /></label></div><p role="status" className="quiet">{msg}</p>
-    {who.accounts && <Account user={who.user} setUser={setUser} reload={reload} />}</>;
-}
-
-function Account({ user, setUser, reload }: { user: string | null; setUser: (u: string | null) => void; reload: () => void }) {
-  const [mode, setMode] = useState<'login' | 'signup'>('login'), [name, setName] = useState(''), [pass, setPass] = useState(''), [msg, setMsg] = useState(''), [err, setErr] = useState(''), [here, setHere] = useState<Profile[]>([]), [busy, setBusy] = useState(false), dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => { device.list().then(setHere); }, [user]);
-  const run = async (fn: () => Promise<void>) => { setBusy(true); setErr(''); setMsg(''); try { await fn(); } catch (e) { setErr((e as Error).message); } setBusy(false); };
-  if (user) return <><h2>Account</h2><p>Signed in as <b>{user}</b>. Your charts open on any device where you sign in.</p>
-    {here.length > 0 && <p><button disabled={busy} onClick={() => run(async () => { const r = await cloud.restore(here); clearDevice(); setHere([]); setMsg(`${r.restored} charts moved to your account`); reload(); })}>Move {here.length} {here.length === 1 ? 'chart' : 'charts'} from this browser to your account</button></p>}
-    <div className="row"><button onClick={() => run(async () => { await api('logout', {}); setUser(null); })}>Sign out</button><button className="danger" onClick={() => dialog.current?.showModal()}>Delete account</button></div>
-    {err && <p className="error" role="alert">{err}</p>}<p role="status" className="quiet">{msg}</p>
-    <dialog ref={dialog} aria-labelledby="dela"><h2 id="dela">Delete your account?</h2><p>Every chart and note in it is removed. This can’t be undone unless you have a backup.</p><div className="row"><button className="danger" onClick={() => { dialog.current?.close(); run(async () => { await api('account', undefined, 'DELETE'); setUser(null); }); }}>Delete account</button><button onClick={() => dialog.current?.close()}>Keep it</button></div></dialog></>;
-  return <><h2>{mode === 'login' ? 'Sign in to sync' : 'Create an account'}</h2><p>An account keeps your charts together across your phone and computer. No email needed.</p>
-    <form className="editor" onSubmit={e => { e.preventDefault(); run(async () => { const r = await api<{ user: string }>(mode, { username: name, passphrase: pass }); setUser(r.user); }); }}>
-      <label className="field">Username<input name="username" value={name} onChange={e => setName(e.target.value)} required minLength={3} maxLength={30} autoComplete="username" autoCapitalize="off" spellCheck={false} /></label>
-      <label className="field">Passphrase<input name="password" type="password" value={pass} onChange={e => setPass(e.target.value)} required minLength={mode === 'signup' ? 10 : 1} autoComplete={mode === 'signup' ? 'new-password' : 'current-password'} /></label>
-      {mode === 'signup' && <p className="quiet error-row">At least 10 characters. There is no reset by email, so keep it in a password manager.</p>}
-      {err && <p className="error" role="alert">{err}</p>}
-      <div className="row"><button className="primary" disabled={busy}>{busy ? 'Checking…' : mode === 'login' ? 'Sign in' : 'Create account'}</button><button type="button" className="link" onClick={() => { setErr(''); setMode(mode === 'login' ? 'signup' : 'login'); }}>{mode === 'login' ? 'Create an account' : 'I already have an account'}</button></div></form></>;
+    {who.accounts && <><h2>Account</h2><p>{who.user ? <>Signed in as {who.user}. <a href="#account">Manage your account</a></> : <><a href="#signin">Sign in</a> or <a href="#signup">create an account</a> to keep your charts on every device.</>}</p></>}</>;
 }

@@ -2,27 +2,24 @@ import { NextRequest, NextResponse } from 'next/server';
 import { computeChart, computeDay, computeTransits } from '@/lib/astro/chart';
 import { ashtakoota } from '@/lib/astro/match';
 import { caller, fairUse, originOf } from '@/lib/agent';
-import { SESSION_DAYS, hashPassphrase, newSession, salt, same, sessionUser } from '@/lib/crypto';
+import { SESSION_DAYS, counter, hashPassphrase, hashRecovery, newRecovery, newSession, readSession, salt, same } from '@/lib/crypto';
 import { Fail, birth, need, profile, settings, text } from '@/lib/input';
 import { findPlaces } from '@/lib/places';
 import { chartReport } from '@/lib/report';
-import { MAX_CHARTS, account, databaseWorks, storage } from '@/lib/store';
-import type { Profile } from '@/lib/types';
+import { MAX_CHARTS, account, attempt, databaseWorks, forgive, storage } from '@/lib/store';
+import { choosePassphrase } from '@/lib/passphrase';
+import type { Auth, Profile } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
 const COOKIE = process.env.VERCEL ? '__Host-jataka' : 'jataka';
 
-// Slows down guessing. Per server instance, on top of the deliberately slow passphrase hash.
-const tries = new Map<string, { n: number; until: number }>();
-function throttle(who: string, max: number) {
-  const now = Date.now(), t = tries.get(who);
-  if (tries.size > 5000) tries.clear();
-  if (t && t.until > now) { need(t.n < max, 'Too many attempts. Wait 15 minutes and try again.', 429); t.n++; }
-  else tries.set(who, { n: 1, until: now + 900000 });
+// Limits guessing. The counters live in the database, so they hold across every server.
+async function limit(what: string, max: number) {
+  need((await attempt(counter(what))) <= max, 'Too many attempts. Wait 15 minutes and try again.', 429);
 }
-function signedIn(user: string) {
-  const res = NextResponse.json({ user });
-  res.cookies.set(COOKIE, newSession(user), { httpOnly: true, secure: !!process.env.VERCEL, sameSite: 'strict', path: '/', maxAge: SESSION_DAYS * 86400 });
+function signedIn(user: string, auth: Auth, extra: object = {}) {
+  const res = NextResponse.json({ user, ...extra });
+  res.cookies.set(COOKIE, newSession(user, auth), { httpOnly: true, secure: !!process.env.VERCEL, sameSite: 'strict', path: '/', maxAge: SESSION_DAYS * 86400 });
   return res;
 }
 function signedOut() {
@@ -32,6 +29,13 @@ function signedOut() {
 }
 const username = (v: unknown) => { const u = text(v, 40).toLowerCase(); need(/^[a-z0-9][a-z0-9._-]{2,29}$/.test(u), 'Usernames have 3 to 30 letters, digits, dots, dashes or underscores.'); return u; };
 
+async function signedInAs(req: NextRequest) {
+  const session = storage() ? readSession(req.cookies.get(COOKIE)?.value) : null;
+  if (!session) return null;
+  const mine = account(session.user), auth = await mine.auth();
+  return auth && session.matches(auth) ? { user: session.user, auth, mine } : null;
+}
+
 async function handle(req: NextRequest, path: string) {
   const url = req.nextUrl, route = `${req.method} ${path}`, who = caller(req.headers);
   if (req.method !== 'GET') {
@@ -40,14 +44,13 @@ async function handle(req: NextRequest, path: string) {
     need(Number(req.headers.get('content-length') ?? 0) < 4_000_000, 'That file is too large.', 413);
   }
   const body: Record<string, any> = req.method === 'POST' ? await req.json().catch(() => ({})) : {};
-  const user = sessionUser(req.cookies.get(COOKIE)?.value);
 
   switch (route) {
     case 'GET health': {
       const c = await computeChart({ date: '1947-08-15', time: '00:00', tz: 'Asia/Kolkata', lat: 28.6139, lon: 77.209 });
-      return NextResponse.json({ calculations: c.lagna.sign === 1 && c.planets[1].nak === 7, places: (await findPlaces('Sringeri')).length > 0, accounts: storage() ?? 'off', saving: await databaseWorks() });
+      return NextResponse.json({ calculations: c.lagna.sign === 1 && c.planets[1].nak === 7, places: (await findPlaces('Sringeri')).length > 0, accounts: storage() ?? 'off', saving: await databaseWorks(), encryption: process.env.APP_SECRET ? 'on' : 'off' });
     }
-    case 'GET session': return NextResponse.json({ user: storage() ? user : null, accounts: !!storage() });
+    case 'GET session': return NextResponse.json({ user: (await signedInAs(req))?.user ?? null, accounts: !!storage() });
     case 'GET places': fairUse(who, 200); return NextResponse.json(await findPlaces(text(url.searchParams.get('q'), 80)));
     case 'POST chart': fairUse(who); return NextResponse.json(await computeChart(birth(body.birth ?? {}), settings(body.settings)));
     case 'POST profile': fairUse(who, 200); return NextResponse.json(await profile(body));
@@ -66,26 +69,42 @@ async function handle(req: NextRequest, path: string) {
   }
 
   need(storage(), 'Accounts are not switched on yet. Your charts are saved on this device.', 503);
+  const secret = (v: unknown) => String(v ?? '').slice(0, 200);
   if (route === 'POST signup') {
-    throttle('signup ' + who, 5);
-    const u = username(body.username), pass = String(body.passphrase ?? '');
-    need(pass.length >= 10 && pass.length <= 200, 'Use a passphrase of at least 10 characters.');
-    const s = salt();
-    need(await account(u).create({ salt: s, hash: await hashPassphrase(pass, s) }), 'That username is taken. Choose another.', 409);
-    return signedIn(u);
+    await limit('signup ' + who, 10);
+    const u = username(body.username), pass = await choosePassphrase(body.passphrase, u), code = newRecovery(), s = salt();
+    const auth: Auth = { salt: s, hash: await hashPassphrase(pass, s), recovery: hashRecovery(code) };
+    need(await account(u).create(auth), 'That username is taken. Choose another.', 409);
+    return signedIn(u, auth, { recovery: code });
   }
   if (route === 'POST login') {
-    throttle('login ' + who, 10);
-    const u = username(body.username); throttle('user ' + u, 20);
-    const auth = await account(u).auth(), given = await hashPassphrase(String(body.passphrase ?? '').slice(0, 200), auth?.salt ?? 'nobody');
-    need(auth && same(given, auth.hash), 'The username or passphrase is not right.', 401);
-    tries.delete('login ' + who); tries.delete('user ' + u);
-    return signedIn(u);
+    const u = username(body.username), pair = `login ${who} ${u}`;
+    await limit('login ' + who, 30); await limit(pair, 8); await limit('login to ' + u, 60);
+    // The same slow work is done for unknown usernames, so timing does not reveal who has an account.
+    const auth = await account(u).auth(), given = await hashPassphrase(secret(body.passphrase), auth?.salt ?? 'nobody');
+    need(auth && same(given, auth.hash), 'The username or passphrase is not right.', 403);
+    await forgive(counter(pair));
+    return signedIn(u, auth!);
+  }
+  if (route === 'POST reset') {
+    const u = username(body.username);
+    await limit('reset ' + who, 10); await limit('reset of ' + u, 20);
+    const mine = account(u), auth = await mine.auth(), pass = await choosePassphrase(body.passphrase, u), s = salt(), hash = await hashPassphrase(pass, s);
+    need(auth?.recovery && same(hashRecovery(secret(body.code)), auth.recovery), 'The username or recovery code is not right.', 403);
+    const code = newRecovery(), next: Auth = { salt: s, hash, recovery: hashRecovery(code) }; // a code works once
+    need(await mine.change(auth!, next), 'This account was just changed. Try again.', 409);
+    return signedIn(u, next, { recovery: code });
   }
   if (route === 'POST logout') return signedOut();
 
-  need(user, 'Sign in to continue.', 401);
-  const mine = account(user!);
+  const me = await signedInAs(req);
+  need(me, 'Sign in to continue.', 401);
+  const { user, auth, mine } = me!;
+  // Anything that could lock the owner out asks for the passphrase again.
+  const confirm = async () => {
+    await limit('confirm ' + user, 10);
+    need(same(await hashPassphrase(secret(body.current), auth.salt), auth.hash), 'Your current passphrase is not right.', 403);
+  };
   const save = async (list: Profile[]) => {
     const have = new Set((await mine.list()).map(c => c.id));
     need(have.size + list.filter(p => !have.has(p.id)).length <= MAX_CHARTS, `An account holds up to ${MAX_CHARTS} charts.`);
@@ -102,7 +121,20 @@ async function handle(req: NextRequest, path: string) {
       await save([...byId.values()]);
       return NextResponse.json({ restored: byId.size });
     }
-    case 'DELETE account': await mine.destroy(); return signedOut();
+    case 'POST passphrase': {
+      await confirm();
+      const pass = await choosePassphrase(body.passphrase, user), sl = salt(), next: Auth = { ...auth, salt: sl, hash: await hashPassphrase(pass, sl) };
+      need(await mine.change(auth, next), 'This account was just changed. Try again.', 409);
+      return signedIn(user, next);
+    }
+    case 'POST recovery': {
+      await confirm();
+      const code = newRecovery();
+      need(await mine.change(auth, { ...auth, recovery: hashRecovery(code) }), 'This account was just changed. Try again.', 409);
+      return NextResponse.json({ recovery: code });
+    }
+    case 'GET account': return NextResponse.json({ recovery: !!auth.recovery });
+    case 'POST close': await confirm(); await mine.destroy(); return signedOut();
   }
   throw new Fail(404, 'Not found.');
 }

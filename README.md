@@ -27,8 +27,8 @@ All of these come from one list of tools in `lib/agent.ts`.
 | App and API | Next.js on Vercel, functions in Mumbai (`bom1`) |
 | Calculation | Swiss Ephemeris (WebAssembly, Moshier model), on the server in `lib/astro` |
 | Charts of guests | In their own browser |
-| Charts of signed-in people | Private Vercel Blob, or Postgres when `DATABASE_URL` is set (`lib/store.ts`) |
-| Security | scrypt passphrases, signed HttpOnly cookies, optional AES-256-GCM on stored charts |
+| Charts of signed-in people | Postgres (`lib/store.ts`) |
+| Security | scrypt passphrases, one-time recovery codes, signed HttpOnly cookies, shared rate limits, script nonces, optional AES-256-GCM on stored charts |
 
 ## Run it
 
@@ -42,11 +42,24 @@ It works with no settings. To turn on accounts locally, copy `.env.example` to `
 
 ## Turn on accounts in Vercel
 
-1. Project, Storage: create a Neon Postgres database (or a **private** Blob store) and connect it to the project.
-2. Redeploy. `/api/health` then shows which storage accounts use. Tables are created on first use.
-3. Optional: add `APP_SECRET`, for example from `openssl rand -base64 48`, to encrypt charts before they reach the database. Keep a copy: charts saved after that cannot be read without it. Adding it signs everyone out once.
+1. Project, Storage: create a Neon Postgres database and connect it to the project. Tables are created on first use.
+2. Redeploy. `/api/health` then shows `"accounts":"postgres"`.
 
-To change storage later, download a backup in Settings first and restore it after signing up again.
+## Turn on chart encryption
+
+1. Make a secret. In PowerShell: `$b = New-Object byte[] 48; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); [Convert]::ToBase64String($b)`. On macOS or Linux: `openssl rand -base64 48`.
+2. Keep a copy in a password manager. **Without it, encrypted charts can never be read again.**
+3. Project, Settings, Environment Variables: add it as `APP_SECRET`, for Production, marked sensitive.
+4. Redeploy. `/api/health` then shows `"encryption":"on"`. Everyone is signed out once.
+
+Charts saved earlier are encrypted the next time their owner signs in. Encryption protects against someone reading the database alone; whoever controls the Vercel project can still read the charts, because the server needs the key.
+
+## Accounts and safety
+
+- Passphrases: 10 characters or more, checked against known leaks by sending only the first 5 characters of a hash to haveibeenpwned.com.
+- A recovery code resets the passphrase and works once. There is no email reset, because no email is collected.
+- A new passphrase ends every other session. Attempts are limited per address and per username for 15 minutes.
+- Preview deployments cannot reach accounts.
 
 ## Conventions
 

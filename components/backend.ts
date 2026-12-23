@@ -5,7 +5,7 @@ export async function api<T>(path: string, body?: unknown, method = body === und
   const r = await fetch('/api/' + path, { method, headers: body === undefined ? undefined : { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) })
     .catch(() => { throw new Error('No connection. Check your internet and try again.'); });
   const data = await r.json().catch(() => ({ error: 'Something failed on the server. Try again.' }));
-  if (r.status === 401 && path !== 'login') window.dispatchEvent(new Event('signed-out'));
+  if (r.status === 401) window.dispatchEvent(new Event('signed-out'));
   if (!r.ok) throw new Error(data.error ?? 'Something failed. Try again.');
   return data as T;
 }

@@ -1,4 +1,4 @@
-import { computeChart } from './astro/chart';
+import { chartSummary } from './astro/chart';
 import type { Settings } from './astro/ephemeris';
 import type { Profile } from './types';
 
@@ -25,11 +25,11 @@ export function settings(s: Record<string, unknown> | undefined): Settings {
 export async function profile(b: Record<string, unknown>): Promise<Profile> {
   const name = text(b.name, 80), at = birth(b), now = new Date().toISOString();
   need(name, 'Enter a name.');
-  const c = await computeChart(at), moon = c.planets[1];
+  const summary = await chartSummary(at);
   const id = text(b.id, 36);
   return {
     id: /^[0-9a-f-]{36}$/.test(id) ? id : crypto.randomUUID(), name, gender: b.gender === 'male' || b.gender === 'female' ? b.gender : '', ...at,
     place: text(b.place, 120), group: text(b.group, 40), notes: text(b.notes, 20000), created: text(b.created, 30) || now, updated: now,
-    summary: { lagna: c.lagna.sign, moon: moon.sign, nak: moon.nak, pada: moon.pada },
+    summary,
   };
 }
