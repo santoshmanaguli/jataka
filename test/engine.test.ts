@@ -43,3 +43,16 @@ test('Report for AI carries the key facts', async () => {
   assert.ok(!/undefined|NaN|\[object/.test(r)); assert.ok(r.length < 30000);
   assert.ok(dashaLines(india.planets[1].lon, india.jd, 2461398, 2461763, 3, b.tz).length > 1);
 });
+test('Garbha rules: one moment and a span', async () => {
+  const { garbha, garbhaFactors, conceptionFrom } = await import('../lib/astro/garbha.ts');
+  // Every point in Mesha at 1°, which is also the Mesha navamsha: all odd, so every rule that can say boy does.
+  const f = garbhaFactors(1, [1, 1, 1, 1, 1, 1, 61, 1, 181]);
+  assert.deepEqual(f.map(x => x.vote), ['male', 'male', 'male', 'male', 'male', null, 'male']);
+  const even = garbhaFactors(31, Array(9).fill(31)); // Vrishabha 1°, navamsha Makara: all even
+  assert.deepEqual(even.map(x => x.vote), ['female', 'female', 'female', 'female', null, 'female', null]);
+  assert.equal(conceptionFrom('due', '2027-01-02'), '2026-04-11'); assert.equal(conceptionFrom('lmp', '2026-03-28'), '2026-04-11');
+  const one = await garbha(2461401.0, 2461401.0, 18.52, 73.86), span = await garbha(2461140, 2461146, 18.52, 73.86);
+  assert.equal(one.samples, 1); assert.ok(span.samples > 800);
+  assert.equal(span.factors.find(x => x.id === 'lagna')!.steady, false); // the Lagna cannot be read over six days
+  assert.equal(span.factors.find(x => x.id === 'jupiter')!.vote, 'male'); // Guru in Mithuna, Mesha navamsha, all April 2026
+});

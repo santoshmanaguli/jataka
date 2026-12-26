@@ -3,11 +3,12 @@ import { computeChart, computeDay, computeTransits } from './astro/chart';
 import type { Birth } from './astro/chart';
 import { MASAS, NAKSHATRAS, SAMVATSARAS, VARAS_EN, YOGAS } from './astro/constants';
 import { msToJd } from './astro/dashas';
+import { conceptionFrom, garbha } from './astro/garbha';
 import { ashtakoota } from './astro/match';
 import { Fail, birth, need, settings } from './input';
 import { findPlaces } from './places';
 import type { Place } from './places';
-import { chartReport, dashaLines, ymd } from './report';
+import { chartReport, dashaLines, garbhaReport, ymd } from './report';
 
 type Args = Record<string, unknown>;
 type Prop = { type: 'string' | 'number'; description: string; enum?: string[] };
@@ -87,6 +88,35 @@ export const TOOLS: Tool[] = [
       const f = new Intl.DateTimeFormat('en-GB', { timeZone: b.tz, day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }), t = (jd: number | null) => (jd === null ? '-' : f.format((jd - 2440587.5) * 86400000)), r = (x: number[]) => `${t(x[0])} to ${t(x[1])}`;
       return `# Panchanga for ${b.date}, ${w.name}\n\nLocal time (${b.tz}). Limbs are those at sunrise.\n\n- Weekday: ${VARAS_EN[d.vara]}\n- Tithi: ${d.tithi.paksha} ${d.tithi.name}, until ${t(d.tithi.end)}\n- Nakshatra: ${NAKSHATRAS[d.nakshatra.index]}, until ${t(d.nakshatra.end)}\n- Yoga: ${YOGAS[d.yoga.index]}, until ${t(d.yoga.end)}\n- Karana: ${d.karana.name}, until ${t(d.karana.end)}\n- Month: ${d.month.adhika ? 'Adhika ' : ''}${MASAS[d.month.index]} (amanta), ${SAMVATSARAS[d.samvatsara]}, Shaka ${d.shaka}, ${d.ayana}\n`
         + (d.day && d.kalas ? `- Sunrise ${t(d.day.rise)}, sunset ${t(d.day.set)}\n- Rahu kala: ${r(d.kalas.rahu)}\n- Yamaganda: ${r(d.kalas.yama)}\n- Gulika kala: ${r(d.kalas.gulika)}\n- Abhijit: ${r(d.kalas.abhijit)}\n\nChoghadiya:\n${d.kalas.choghadiya.map(c => `- ${c.name} (${['avoid', 'neutral', 'good'][c.good]}): ${r([c.start, c.end])}`).join('\n')}\n` : '');
+    },
+  },
+  {
+    name: 'garbha', title: 'Adhana or Prashna chart for a pregnancy',
+    description: 'Casts an Adhana (conception) or Prashna (question) chart and applies the Brihat Jataka 4.11–4.12 rules on whether the child is a boy or a girl. For adhana, give the conception date (or the first day of the last period with method lmp, or the due date with method due) and the town where the mother lived; when the exact time is not known the rules are checked over a span and only steady factors count. For prashna, give the town where the question is asked; date and time default to now. These are traditional rules, not tested predictions: say so.',
+    props: {
+      kind: { type: 'string', description: 'adhana (conception chart) or prashna (chart of the question)', enum: ['adhana', 'prashna'] },
+      method: { type: 'string', description: 'Adhana only: what the date is. conception (default), lmp (first day of the last period) or due (due date)', enum: ['conception', 'lmp', 'due'] },
+      date: { type: 'string', description: 'YYYY-MM-DD. For prashna, default today' },
+      time: { type: 'string', description: 'Local time HH:MM. For prashna, default now. For adhana, leave out if not known' },
+      spread: { type: 'number', description: 'Adhana only: days of uncertainty either side. Default 0 with an exact time, half a day with a date alone, 3 for lmp or due' },
+      place: birthProps().place, lat: birthProps().lat, lon: birthProps().lon, tz: birthProps().tz, ...calc,
+    }, required: ['kind'],
+    async run(a, origin) {
+      const kind = str(a.kind) === 'adhana' ? 'adhana' : 'prashna', w = await where(a), method = (['lmp', 'due'] as const).find(m => m === str(a.method)) ?? 'conception';
+      let date = str(a.date), time = str(a.time), spread = 0;
+      if (kind === 'prashna') {
+        const now = new Intl.DateTimeFormat('en-CA', { timeZone: w.at.tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(Date.now()), part = (t: string) => now.find(x => x.type === t)!.value;
+        date ||= `${part('year')}-${part('month')}-${part('day')}`; time ||= `${part('hour')}:${part('minute')}`;
+      } else {
+        need(date, 'Give date: the conception date, or the first day of the last period with method=lmp, or the due date with method=due.');
+        birth({ ...w.at, date, time: '12:00' });
+        date = conceptionFrom(method, date);
+        spread = method !== 'conception' ? 3 : time ? 0 : 0.5;
+        if (!time) time = '12:00';
+        if (str(a.spread)) { spread = Number(a.spread); need(spread >= 0 && spread <= 15, 'spread must be between 0 and 15 days.'); }
+      }
+      const b = birth({ ...w.at, date, time }), s = settings(a), c = await computeChart(b, s), g = await garbha(c.jd - spread, c.jd + spread, b.lat, b.lon, s);
+      return garbhaReport({ kind, method, given: str(a.date), b, c, r: g, place: w.name, link: origin });
     },
   },
   {

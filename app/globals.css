@@ -109,3 +109,11 @@ main .birth-sky .s-move, .welcome .s-move { transform-origin: 320px 320px; trans
   .tabs { margin: 0 -16px 20px; padding: 0 16px; } .d-name { min-width: 64px; } .dasha ul { margin-left: 10px; padding-left: 4px; } .dasha button, .dasha .leaf { gap: 0 8px; padding-inline: 8px; } }
 @media print { .bar, .tabs, button { display: none; } .shell { padding: 0; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+.compare { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 24px; margin-bottom: 24px; align-items: start; }
+.compare .side { display: grid; gap: 12px; align-content: start; } .compare .side > button { justify-self: start; } .two.tight { gap: 12px; margin: 0; } .small { font-size: 12px; line-height: 16px; margin: 0; }
+.empty-chart { aspect-ratio: 1; display: grid; place-items: center; border: 1px dashed var(--hair); border-radius: 8px; }
+.versus td { min-width: 9rem; } .versus td small, .garbha li small { display: block; color: var(--soft); }
+.garbha h3 { margin: 0 0 4px; } .garbha .plain li { margin-bottom: 8px; }
+@media (max-width: 767px) { .compare { gap: 16px 12px; } .two.tight { grid-template-columns: minmax(0, 1fr); } }
+.inline select { width: auto; max-width: 100%; }
+@media (max-width: 767px) { .versus td { min-width: 0; white-space: normal; } .versus th, .versus td { padding-inline: 8px; font-size: 13px; } .versus small { font-size: 11px; } }

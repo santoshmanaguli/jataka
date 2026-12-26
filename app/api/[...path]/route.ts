@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { computeChart, computeDay, computeTransits } from '@/lib/astro/chart';
 import { ashtakoota } from '@/lib/astro/match';
+import { garbha } from '@/lib/astro/garbha';
 import { caller, fairUse, originOf } from '@/lib/agent';
 import { SESSION_DAYS, backupKeyUser, counter, hashBackupKey, newBackupKey, hashPassphrase, hashRecovery, newRecovery, newSession, readSession, salt, same } from '@/lib/crypto';
 import { Fail, birth, need, profile, settings, text } from '@/lib/input';
@@ -61,6 +62,12 @@ async function handle(req: NextRequest, path: string) {
       fairUse(who);
       const [b, g] = [await computeChart(birth(body.bride ?? {}), settings(body.settings)), await computeChart(birth(body.groom ?? {}), settings(body.settings))];
       return NextResponse.json({ ...ashtakoota(b.planets[1].lon, g.planets[1].lon), bride: { mangal: b.mangal }, groom: { mangal: g.mangal } });
+    }
+    case 'POST garbha': {
+      fairUse(who);
+      const b = birth(body.moment ?? {}), s = settings(body.settings), spread = Number(body.spread ?? 0), c = await computeChart(b, s);
+      need(spread >= 0 && spread <= 15, 'The uncertainty must be between 0 and 15 days.');
+      return NextResponse.json({ chart: c, garbha: await garbha(c.jd - spread, c.jd + spread, b.lat, b.lon, s) });
     }
     case 'POST report': {
       fairUse(who);
