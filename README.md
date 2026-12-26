@@ -5,6 +5,8 @@ A free Vedic birth chart calculator that people can read and AI models can use.
 - **Charts:** D1 to D60 (19 vargas), South and North Indian styles, Sripati chalit
 - **Timing:** Vimshottari to five levels, Yogini, transits, Sade Sati and Dhaiya
 - **Strength:** Shadbala with Ishta and Kashta, Ashtakavarga, Vimshopaka, Panchadha maitri
+- **Pregnancy:** Adhana (conception) and Prashna charts with the Brihat Jataka 4.11–4.12 rules on a boy or a girl, checked over a span when the moment is not known
+- **Compare:** any two charts side by side, saved or Adhana or Prashna, with any divisional chart
 - **Also:** yogas, Mangal dosha, Jaimini karakas and arudhas, upagrahas, panchanga, choghadiya, Ashtakoota matching
 
 ## For AI models and agents
@@ -13,7 +15,7 @@ A free Vedic birth chart calculator that people can read and AI models can use.
 |---|---|
 | Guide for models | `/llms.txt` |
 | Whole kundli as text | `/kundli?date=1947-08-15&time=00:00&place=New%20Delhi` |
-| Dasha periods, matching, panchanga, towns | `/dasha`, `/match`, `/panchanga`, `/places` |
+| Dasha periods, matching, pregnancy charts, panchanga, towns | `/dasha`, `/match`, `/garbha`, `/panchanga`, `/places` |
 | MCP server (Streamable HTTP, no sign-in) | `/mcp` |
 | OpenAPI, for Custom GPT actions | `/openapi.json` |
 | Setup guide for people | `/ai` |

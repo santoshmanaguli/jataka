@@ -8,13 +8,15 @@ import ChartView from './ChartView';
 import Loader from './Loader';
 import Nav from './Nav';
 import Sky from './Sky';
+import Compare from './Compare';
+import PlaceField from './PlaceField';
+import type { Place } from './PlaceField';
 import { AccountPage, AuthScreen } from './Account';
 import type { AuthPage } from './Account';
 import { cloud, device } from './backend';
 import { DEFAULT_PREFS, api, saveFile, birthDay, birthTime, clock, dayClock, today } from './lib';
 import type { Prefs } from './lib';
 
-type Place = { name: string; lat: number; lon: number; tz: string };
 const read = <T,>(k: string, d: T): T => { try { return { ...d, ...JSON.parse(localStorage.getItem(k) ?? '{}') }; } catch { return d; } };
 const write = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } };
 
@@ -49,6 +51,7 @@ export default function App() {
         : page === 'edit' && current ? <div className="narrow"><header className="page-head"><h1>Edit details</h1></header><Editor key={id} p={current} onSave={async p => { await save(p); go('c-' + id); }} onCancel={() => go('c-' + id)} onDelete={async () => { await shelf.remove(id); setCharts(charts.filter(c => c.id !== id)); go(''); }} /></div>
         : page === 'c' && current ? <ChartView key={id} p={current} prefs={prefs} tab={Number(tab) || 0} go={t => go(`c-${id}-${t}`)} onEdit={() => go('edit-' + id)} onSave={async p => { await save(p); }} />
         : page === 'match' ? <Match charts={charts} prefs={prefs} />
+        : page === 'compare' ? <Compare key={id ?? ''} charts={charts} prefs={prefs} first={id} />
         : page === 'options' ? <Settings prefs={prefs} set={p => { setPrefs(p); write('jataka-prefs', p); }} charts={charts} reload={load} who={who} restore={shelf.restore} />
         : page === 'c' || page === 'edit' ? <p>This chart isn’t saved here. <a href="#charts">See all charts</a></p>
         : charts.length ? <List charts={charts} user={who.user} /> : <Welcome prefs={prefs} onSave={async p => { const s = await save(p); go('c-' + s.id); }} />}
@@ -74,18 +77,6 @@ function List({ charts, user }: { charts: Profile[]; user: string | null }) {
       <span>{c.summary ? `${SIGNS[c.summary.moon]} rashi, ${NAKSHATRAS[c.summary.nak]} ${c.summary.pada}` : c.place}</span><span className="l-born">{birthDay(c.date)}, {birthTime(c.time)}</span></span><span className="l-side">{birthDay(c.date)}<br />{birthTime(c.time)}</span></a></li>)}</ul>
     {!shown.length && <p className="quiet">No chart matches that search.</p>}
     <p className="quiet after">{user ? `Saved in your account, ${user}.` : <>Saved in this browser only. <a href="#signup">Create an account</a> to keep them everywhere, or <a href="#options">download a backup</a>.</>}</p></div></>;
-}
-
-function PlaceField({ value, onPick, onText }: { value: string; onPick: (p: Place) => void; onText?: (t: string) => void }) {
-  const [q, setQ] = useState(value), [list, setList] = useState<Place[]>([]), [msg, setMsg] = useState(''), typed = useRef(false);
-  useEffect(() => {
-    if (!typed.current || q.trim().length < 2) { setList([]); return; }
-    const t = setTimeout(() => api<Place[]>('places?q=' + encodeURIComponent(q)).then(r => { if (!typed.current) return; setList(r); setMsg(r.length ? '' : 'No place found. Try the older or nearby town name, or enter coordinates.'); }, e => setMsg(e.message)), 350);
-    return () => clearTimeout(t);
-  }, [q]);
-  return <div className="field place"><label>Place<input value={q} onChange={e => { typed.current = true; setQ(e.target.value); onText?.(e.target.value); }} placeholder="Type a town, then choose it" autoComplete="off" /></label>
-    {list.length > 0 && <ul>{list.map((p, i) => <li key={i}><button type="button" onClick={() => { typed.current = false; setQ(p.name); setList([]); setMsg(''); onPick(p); }}>{p.name}<small>{p.lat.toFixed(2)}, {p.lon.toFixed(2)}</small></button></li>)}</ul>}
-    {msg && <p className="quiet" role="status">{msg}</p>}</div>;
 }
 
 function Editor({ p, onSave, onCancel, onDelete, brief }: { p?: Profile; brief?: boolean; onSave: (p: Partial<Profile>) => Promise<void>; onCancel?: () => void; onDelete?: () => Promise<void> }) {

@@ -27,7 +27,7 @@ export default function ChartView({ p, prefs, tab, go, onEdit, onSave }: { p: Pr
   return <>
     <header className="profile">
       <div className="portrait" aria-hidden="true">{c && <Sky lons={c.planets.map(x => x.lon)} asc={c.lagna.lon} retro={[]} label="" />}</div>
-      <div className="p-top"><h1>{p.name}</h1><div className="row"><button onClick={() => go(9)}>Ask AI</button><button onClick={onEdit}>Edit details</button></div></div>
+      <div className="p-top"><h1>{p.name}</h1><div className="row"><button onClick={() => go(9)}>Ask AI</button><a className="button" href={'#compare-' + p.id}>Compare</a><button onClick={onEdit}>Edit details</button></div></div>
       <ul className="p-stats">{p.summary && <><li><b>{SIGNS[p.summary.moon]}</b> rashi</li><li><b>{SIGNS[p.summary.lagna]}</b> lagna</li><li><b>{NAKSHATRAS[p.summary.nak]}</b> pada {p.summary.pada}</li></>}</ul>
       <p className="p-bio">{birthDay(p.date)}, {birthTime(p.time)}{p.place && <><br />{p.place}</>}{p.group && <><br /><span>{p.group}</span></>}</p>
     </header>

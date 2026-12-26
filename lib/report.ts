@@ -2,6 +2,7 @@ import type { Chart, Transits } from './astro/chart.ts';
 import { GRAHAS, GRAHAS_EN, MASAS, NAKSHATRAS, SAMVATSARAS, SIGNS, SIGNS_EN, SIGN_LORD, VARAS_EN, VIM_LORDS, YOGAS, houseFrom } from './astro/constants.ts';
 import { YOGINIS, YOGINI_LORDS, jdToMs, vimSub, vimshottari, yogini } from './astro/dashas.ts';
 import type { Period } from './astro/dashas.ts';
+import type { Garbha } from './astro/garbha.ts';
 import { VARGAS } from './astro/vargas.ts';
 import type { Birth } from './astro/chart.ts';
 
@@ -74,4 +75,26 @@ export function dashaLines(moonLon: number, birthJd: number, from: number, to: n
   const walk = (list: Period[], names: string[]) => { for (const x of list) { if (x.end <= from || x.start >= to) continue; const n = [...names, GRAHAS_EN[x.lord]]; if (n.length === depth) out.push(`${n.join('-')}: ${ymd(x.start, tz)} to ${ymd(x.end, tz)}`); else walk(vimSub(x), n); } };
   walk(vimshottari(moonLon, birthJd), []);
   return out;
+}
+
+const when = (jd: number, tz: string) => new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(jdToMs(jd) + 30000).replace(',', '');
+type GarbhaIn = { kind: 'adhana' | 'prashna'; method: 'conception' | 'lmp' | 'due'; given: string; b: Birth; c: Chart; r: Garbha; place: string; link: string };
+/** An Adhana or Prashna chart with the Brihat Jataka rules on the child's sex, as Markdown. */
+export function garbhaReport({ kind, method, given, b, c, r, place, link }: GarbhaIn) {
+  const tz = b.tz, L = c.lagna.sign, span = r.to - r.from, out: string[] = [];
+  out.push(kind === 'adhana' ? '# Adhana (conception) chart\n' : '# Prashna (question) chart\n');
+  if (kind === 'adhana' && method !== 'conception') out.push(`Conception estimated from the ${method === 'lmp' ? 'first day of the last period' : 'due date'} (${given}): ${method === 'lmp' ? '14 days after it' : '266 days before it'}.`);
+  out.push(span > 0 ? `Checked from ${when(r.from, tz)} to ${when(r.to, tz)} (${tz}) at ${place}, every 10 minutes (${r.samples} moments), because the exact moment is not known. The chart shown is for the middle, ${when(c.jd, tz)}.` : `Moment: ${when(c.jd, tz)} (${tz}) at ${place}.`);
+  if (span > 2 / 24) out.push('\nThe Lagna turns through every sign each day, so with this much uncertainty the Lagna, its navamsha and the houses are not known. Only the slower grahas can be read.');
+  out.push(`\nCalculated with Swiss Ephemeris, ${c.settings.ayanamsa} ayanamsa, whole-sign houses. Source: ${link}`);
+  out.push('\n## Chart\n');
+  out.push(table(['Point', 'Sign', 'Degree', 'Navamsha', 'House', 'Nakshatra'], [
+    ['Lagna', s(L), dm(c.lagna.deg), SIGNS_EN[c.vargas[9].lagna], 1, `${NAKSHATRAS[c.lagna.nak]} ${c.lagna.pada}`],
+    ...c.planets.map(x => [g(x.g) + (x.retro ? ', retrograde' : ''), s(x.sign), dm(x.deg), SIGNS_EN[c.vargas[9].signs[x.g]], x.house, `${NAKSHATRAS[x.nak]} ${x.pada}`]),
+  ]));
+  out.push('\n## Boy or girl, by Brihat Jataka 4.11–4.12\n');
+  out.push(table(['Rule', 'Position', 'Points to'], r.factors.map(f => [f.rule, f.detail, (f.vote ? (f.vote === 'male' ? 'Boy' : 'Girl') : 'Neither') + (f.male !== undefined && !f.steady ? ` (depends on the time: boy ${Math.round(f.male * 100)}%, girl ${Math.round((f.female ?? 0) * 100)}% of the span)` : '')])));
+  out.push(`\nTally: ${r.male} for a boy, ${r.female} for a girl. ${r.male + r.female < 3 ? 'Too few rules give an answer to read anything from it.' : r.lean === 'mixed' ? 'The rules are split, so they give no clear answer.' : `The rules lean towards a ${r.lean === 'male' ? 'boy' : 'girl'}.`}`);
+  out.push('\nThese verses were written for the moment of conception; a Prashna uses them for the moment of the question. They are traditional rules with no tested accuracy, and any guess about a baby’s sex is right about half the time. The verse also asks that the grahas be strong, which is not weighed here.');
+  return out.join('\n') + '\n';
 }
